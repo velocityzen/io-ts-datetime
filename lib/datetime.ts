@@ -1,4 +1,5 @@
-import { Chain } from "fp-ts/Either";
+import { pipe } from "fp-ts/function";
+import * as E from "fp-ts/Either";
 import { Type, string, success, failure } from "io-ts";
 
 import {
@@ -14,7 +15,7 @@ export interface DecodeOptions extends DateTimeOptions {
   format: string;
 }
 
-type DateTimeCodec = Type<DateTime, string, unknown>;
+type DateTimeCodec = Type<DateTime<true>, string, unknown>;
 
 type ISOFormat = "ISO" | ToISOFormat;
 
@@ -36,22 +37,22 @@ export interface ISODateEncoderOptions {
 
 export function dateTimeFromFormat(
   decodeOptions?: DecodeOptions,
-  encodeOptions?: ISOEncodeOptions
+  encodeOptions?: ISOEncodeOptions,
 ): DateTimeCodec;
 
 export function dateTimeFromFormat(
   decodeOptions?: DecodeOptions,
-  encodeOptions?: SQLEncodeOptions
+  encodeOptions?: SQLEncodeOptions,
 ): DateTimeCodec;
 
 export function dateTimeFromFormat(
   decodeOptions?: DecodeOptions,
-  encodeOptions?: FormatEncodeOptions
+  encodeOptions?: FormatEncodeOptions,
 ): DateTimeCodec;
 
 export function dateTimeFromFormat(
   decodeOptions?: DecodeOptions,
-  encodeOptions?: ISODateEncoderOptions
+  encodeOptions?: ISODateEncoderOptions,
 ): DateTimeCodec;
 
 export function dateTimeFromFormat(
@@ -60,7 +61,7 @@ export function dateTimeFromFormat(
     | ISODateEncoderOptions
     | ISOEncodeOptions
     | SQLEncodeOptions
-    | FormatEncodeOptions
+    | FormatEncodeOptions,
 ): DateTimeCodec {
   // decode
   const decodeFormat = decodeOptions?.format ?? "ISO";
@@ -72,26 +73,30 @@ export function dateTimeFromFormat(
 
   return new Type(
     `DateTime from ${decodeFormat} to ${encodeFormat}`,
-    (u): u is DateTime => u instanceof DateTime && u.isValid,
+    (u): u is DateTime<true> => u instanceof DateTime && u.isValid,
     (u, c) =>
-      Chain.chain(string.validate(u, c), (s: string) => {
-        const d = decode(s);
+      pipe(
+        string.validate(u, c),
+        E.map(decode),
+        E.flatMap((date) =>
+          date.isValid
+            ? success(date)
+            : failure(
+                u,
+                c,
+                date.invalidExplanation ??
+                  `Failed to decode from ${decodeFormat}`,
+              ),
+        ),
+      ),
 
-        return d.isValid
-          ? success(d)
-          : failure(
-              u,
-              c,
-              d.invalidExplanation ?? `Failed to decode from ${decodeFormat}`
-            );
-      }),
-    encode
+    encode,
   );
 }
 
 function getDecode(
   format: string,
-  decodeOptions?: DecodeOptions
+  decodeOptions?: DecodeOptions,
 ): (date: string) => DateTime {
   switch (format.toLowerCase()) {
     case "iso":
@@ -111,11 +116,11 @@ function getEncode(
     | ISODateEncoderOptions
     | ISOEncodeOptions
     | SQLEncodeOptions
-    | FormatEncodeOptions
-): (date: DateTime) => string {
+    | FormatEncodeOptions,
+): (date: DateTime<true>) => string {
   switch (format.toLowerCase()) {
     case "isodate":
-      return (date: DateTime) => date.toISODate();
+      return (date) => date.toISODate();
 
     case "iso":
       // eslint-disable-next-line no-case-declarations
@@ -123,17 +128,17 @@ function getEncode(
         ...encodeOptions,
         format: "extended",
       };
-      return (date: DateTime) => date.toISO(options);
+      return (date) => date.toISO(options);
 
     case "basic":
     case "extended":
-      return (date: DateTime) => date.toISO(encodeOptions as ISOEncodeOptions);
+      return (date) => date.toISO(encodeOptions as ISOEncodeOptions);
 
     case "sql":
-      return (date: DateTime) => date.toSQL(encodeOptions as SQLEncodeOptions);
+      return (date) => date.toSQL(encodeOptions as SQLEncodeOptions);
 
     default:
-      return (date: DateTime) =>
+      return (date) =>
         date.toFormat(format, encodeOptions as FormatEncodeOptions);
   }
 }

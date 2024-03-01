@@ -7,7 +7,7 @@ import { Type } from "io-ts";
  **/
 export function decode<I, O>(
   codec: Type<I, O, unknown>,
-  value: unknown
+  value: unknown,
 ): undefined | I {
   const v = codec.decode(value);
   if (isLeft(v)) {

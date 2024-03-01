@@ -25,7 +25,7 @@ describe("dateTimeFromFormat", () => {
   test("decode ISO / encode SQL without TZ", () => {
     const codec = dateTimeFromFormat(
       { format: "ISO" },
-      { format: "SQL", includeZone: false }
+      { format: "SQL", includeZone: false },
     );
     const isoDate = now.toISO();
     const sqlDate = now.toSQL({ includeZone: false });
