@@ -13,6 +13,18 @@ io-ts codec types for dates, datetimes using [luxon](https://moment.github.io/lu
 
 # Usage
 
+## dateTimeFromDate(decodeOptions, encodeOptions)
+
+returns a codec that decodes `DateTime` from a `Date` instance and encodes back to a string.
+
+### decodeOptions
+
+- zone - (string | Zone) (default 'local') use this zone if no offset is specified in the input string itself. Will also convert the time to this zone
+
+### encodeOptions
+
+the same as below
+
 ## dateTimeFromFormat(decodeOptions, encodeOptions)
 
 returns a codec that decodes `DateTime` from a string and encodes back to a string.

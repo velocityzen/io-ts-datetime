@@ -7,7 +7,6 @@ describe("dateTimeFromFormat", () => {
   test("decode/encode ISO (defaults)", () => {
     const codec = dateTimeFromFormat();
     const isoDate = now.toISO();
-    console.log(isoDate);
 
     expect(decode(codec, isoDate)).toEqual(now);
     expect(codec.encode(now)).toEqual(isoDate);

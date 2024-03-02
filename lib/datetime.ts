@@ -1,6 +1,6 @@
 import { pipe } from "fp-ts/function";
 import * as E from "fp-ts/Either";
-import { Type, string, success, failure } from "io-ts";
+import { Type, string, success, failure, Context } from "io-ts";
 
 import {
   DateTime,
@@ -78,22 +78,55 @@ export function dateTimeFromFormat(
       pipe(
         string.validate(u, c),
         E.map(decode),
-        E.flatMap((date) =>
-          date.isValid
-            ? success(date)
-            : failure(
-                u,
-                c,
-                date.invalidExplanation ??
-                  `Failed to decode from ${decodeFormat}`,
-              ),
-        ),
+        E.flatMap(isValid(u, c, decodeFormat)),
       ),
-
     encode,
   );
 }
 
+export function dateTimeFromDate(
+  decodeOptions?: Pick<DateTimeOptions, "zone">,
+  encodeOptions?:
+    | ISODateEncoderOptions
+    | ISOEncodeOptions
+    | SQLEncodeOptions
+    | FormatEncodeOptions,
+): DateTimeCodec {
+  // encode
+  const encodeFormat = encodeOptions?.format ?? "ISO";
+  const encode = getEncode(encodeFormat, encodeOptions);
+
+  return new Type(
+    `DateTime from Date to ${encodeFormat}`,
+    (u): u is DateTime<true> => u instanceof DateTime && u.isValid,
+    (u, c) =>
+      pipe(
+        isDate(u, c),
+        E.map((date) => DateTime.fromJSDate(date, decodeOptions)),
+        E.flatMap(isValid(u, c, "Date")),
+      ),
+    encode,
+  );
+}
+
+function isDate(u: unknown, c: Context) {
+  if (u instanceof Date) {
+    return success<Date>(u);
+  }
+
+  return failure<Date>(u, c, "Input is not an instance of Date");
+}
+
+function isValid(u: unknown, c: Context, decodeFormat: string) {
+  return (date: DateTime) =>
+    date.isValid
+      ? success<DateTime<true>>(date)
+      : failure<DateTime<true>>(
+          u,
+          c,
+          date.invalidExplanation ?? `Failed to decode from ${decodeFormat}`,
+        );
+}
 function getDecode(
   format: string,
   decodeOptions?: DecodeOptions,
