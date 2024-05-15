@@ -23,7 +23,7 @@ export function toNumber<C extends t.Mixed>(
   { name: codecName, is, encode, validate }: C,
   name?: string,
 ) {
-  return new t.Type(
+  return new t.Type<t.TypeOf<C>, number, t.InputOf<C>>(
     name ?? `${codecName} to Number`,
     is,
     validate,
