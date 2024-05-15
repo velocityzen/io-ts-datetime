@@ -15,7 +15,7 @@ export interface DecodeOptions extends DateTimeOptions {
   format: string;
 }
 
-type DateTimeCodec = Type<DateTime<true>, string, unknown>;
+export type DateTimeCodec = Type<DateTime<true>, string, unknown>;
 
 type ISOFormat = "ISO" | ToISOFormat;
 
@@ -121,7 +121,7 @@ function isValid(u: unknown, c: Context, decodeFormat: string) {
   return (date: DateTime) =>
     date.isValid
       ? success<DateTime<true>>(date)
-      : failure<DateTime<true>>(
+      : failure<DateTime<true>>( //failure generic here is a success type
           u,
           c,
           date.invalidExplanation ?? `Failed to decode from ${decodeFormat}`,

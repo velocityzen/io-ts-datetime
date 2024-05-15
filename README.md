@@ -76,6 +76,29 @@ const isoDateString = SQLCodec.encode(dateTime);
 // "2023-03-14"
 ```
 
+## From and To Number
+
+There are two extra helper codecs for the cases when date has to be a number.
+
+### fromNumber
+
+wraps the codec to validate the input as number and passes it through down to codec as a string for future parsing
+
+### toNumber
+
+wraps the codec to represent encode results as a number
+
+```ts
+const codec = dateTimeFromFormat(
+  { format: "yyyyMMdd" },
+  { format: "yyyyMMdd" },
+);
+
+const dateFromNumber = fromNumber(codec);
+const dateToNumber = toNumber(codec);
+const dateFromAndToNumber = toNumber(dateFromNumber);
+```
+
 License
 
 [MIT](LICENSE)
