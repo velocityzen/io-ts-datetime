@@ -30,6 +30,7 @@ This release has breaking changes, listed first.
 ### Changed
 
 - Custom formats are compiled once per codec instead of on every decode. Decoding `dd/MM/yyyy HH:mm` takes about a third of the time. Results are the same as `DateTime.fromFormat`, including after luxon's default locale changes.
+- SQL encodes in about a third of the time, with the same output as luxon's `toSQL`.
 - The README documents zones, failures, number limits and the limits of luxon's formats, and its examples compile.
 
 ## 1.3.2 and earlier

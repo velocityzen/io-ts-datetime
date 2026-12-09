@@ -2,7 +2,7 @@
 // `npm run build` first (`npm run bench` does both). Each row is the median
 // of 7 runs, each timing enough calls to take about 50 ms, after a warm-up.
 // Compare rows within one run: absolute numbers depend on the machine.
-import { DateTime } from "luxon";
+import { DateTime, Settings } from "luxon";
 import {
   dateTimeFromDate,
   dateTimeFromFormat,
@@ -61,7 +61,29 @@ const codecs = {
   monthName: dateTimeFromFormat({ format: "d MMMM yyyy" }),
   date: dateTimeFromDate(),
   number: toNumber(fromNumber(dateTimeFromFormat({ format: "yyyyMMdd" }))),
+  isoZone: dateTimeFromFormat({ zone: "America/New_York" }),
+  isoSetZone: dateTimeFromFormat({ setZone: true }),
+  isoLocale: dateTimeFromFormat({ locale: "fr" }),
+  monthNameDe: dateTimeFromFormat({ format: "d MMMM yyyy", locale: "de" }),
+  basic: dateTimeFromFormat(undefined, { format: "Basic" }),
+  isoDate: dateTimeFromFormat(undefined, { format: "ISODate" }),
+  sqlZone: dateTimeFromFormat(undefined, { format: "SQL", includeZone: true }),
+  monthNameFr: dateTimeFromFormat(undefined, {
+    format: "d MMMM yyyy",
+    locale: "fr",
+  }),
 };
+
+function withThrowOnInvalid(fn) {
+  return () => {
+    Settings.throwOnInvalid = true;
+    try {
+      return fn();
+    } finally {
+      Settings.throwOnInvalid = false;
+    }
+  };
+}
 
 table("luxon alone (baseline)", [
   ["DateTime.fromISO", () => DateTime.fromISO(iso)],
@@ -85,19 +107,50 @@ table("decode, valid input", [
   ["d MMMM yyyy", () => codecs.monthName.decode("5 January 2024")],
   ["Date", () => codecs.date.decode(jsDate)],
   ["fromNumber yyyyMMdd", () => codecs.number.decode(20240105)],
+  ["ISO, zone America/New_York", () => codecs.isoZone.decode(iso)],
+  ["ISO, setZone", () => codecs.isoSetZone.decode(iso)],
+  ["ISO, locale fr", () => codecs.isoLocale.decode(iso)],
+  ["d MMMM yyyy, locale de", () => codecs.monthNameDe.decode("5 Januar 2024")],
 ]);
 
 table("decode, invalid input", [
   ["ISO, unparsable", () => codecs.iso.decode("2024-13-45")],
   ["yyyyMMdd, unparsable", () => codecs.yyyyMMdd.decode("2024-01-05")],
   ["ISO, not a string", () => codecs.iso.decode(20240105)],
+  [
+    "ISO, unparsable, throwOnInvalid",
+    withThrowOnInvalid(() => codecs.iso.decode("2024-13-45")),
+  ],
+  [
+    "yyyyMMdd, unparsable, throwOnInvalid",
+    withThrowOnInvalid(() => codecs.yyyyMMdd.decode("2024-01-05")),
+  ],
+]);
+
+table("build a codec, then decode once", [
+  ["ISO", () => dateTimeFromFormat().decode(iso)],
+  [
+    "yyyyMMdd",
+    () => dateTimeFromFormat({ format: "yyyyMMdd" }).decode("20240105"),
+  ],
+]);
+
+table("luxon alone, encode (baseline)", [
+  ["toISO", () => date.toISO()],
+  ["toISODate", () => date.toISODate()],
+  ["toSQL", () => date.toSQL()],
+  ["toFormat yyyyMMdd", () => date.toFormat("yyyyMMdd")],
 ]);
 
 table("encode", [
   ["ISO", () => codecs.iso.encode(date)],
+  ["Basic", () => codecs.basic.encode(date)],
+  ["ISODate", () => codecs.isoDate.encode(date)],
   ["SQL", () => codecs.sql.encode(date)],
+  ["SQL, includeZone", () => codecs.sqlZone.encode(date)],
   ["yyyyMMdd", () => codecs.yyyyMMdd.encode(date)],
   ["d MMMM yyyy", () => codecs.monthName.encode(date)],
+  ["d MMMM yyyy, locale fr", () => codecs.monthNameFr.encode(date)],
   ["toNumber yyyyMMdd", () => codecs.number.encode(date)],
 ]);
 

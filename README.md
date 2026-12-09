@@ -128,7 +128,15 @@ Every codec's `is` accepts any valid luxon `DateTime`, including one created by 
 
 ## Performance
 
-A codec compiles its custom format once, the first time it decodes, and recompiles only if luxon's default locale, numbering system or output calendar change. Build a codec once and reuse it rather than building one per call. `npm run bench` times decode, encode and `is`.
+A codec compiles its custom format once, the first time it decodes, and recompiles only if luxon's default locale, numbering system or output calendar change. Build a codec once and reuse it rather than building one per call.
+
+The rest of the cost is luxon's. On Node 26, a decode of ISO, SQL or a custom format takes about 1 µs, a decode from a `Date` 0.2 µs, and an encode 0.05 to 0.4 µs. Three choices cost more:
+
+- **A `zone` given as an IANA name** (`"America/New_York"`) adds about 2.5 µs to each decode: luxon works out the offset of each instant with `Intl`. UTC, fixed offsets, `setZone` and the system zone are fast.
+- **Writing the name of the system zone** costs about 25 µs each time (`includeZone`, `extendedZone`, the `z` token): luxon asks `Intl` for the name on every call. A default decode returns DateTimes in the system zone, so decode with `zone`, or set luxon's `Settings.defaultZone` to an IANA name, if you encode zone names.
+- **Month and weekday names in a locale other than English** go through `Intl`: about 1 µs more per encode.
+
+`npm run bench` times decode, encode and `is`; `npm run bench:scaling` checks that decode time doesn't grow faster than the input.
 
 ## From and To Number
 

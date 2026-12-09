@@ -214,8 +214,8 @@ describe("encode writes what luxon's formatter writes", () => {
       const includeOffset = tc.draw(gs.booleans(), "includeOffset");
       const locale = tc.draw(locales, "locale");
       const format = tc.draw(formats, "format");
-      const encode = (encodeOptions: EncodeOptions) =>
-        dateTimeFromFormat(undefined, encodeOptions).encode(at);
+      const encode = (encodeOptions: EncodeOptions, dateTime = at) =>
+        dateTimeFromFormat(undefined, encodeOptions).encode(dateTime);
 
       for (const name of ["ISO", "iso", "Extended", "extended"] as const) {
         expect(
@@ -228,8 +228,20 @@ describe("encode writes what luxon's formatter writes", () => {
         );
       }
       expect(encode({ format: "ISODate" })).toBe(at.toISODate());
-      expect(encode({ format: "SQL", includeOffset })).toBe(
-        at.toSQL({ includeOffset }),
+      const sqlOptions = {
+        includeOffset,
+        includeZone: tc.draw(gs.booleans(), "includeZone"),
+        includeOffsetSpace: tc.draw(gs.booleans(), "includeOffsetSpace"),
+      };
+      for (const name of ["SQL", "sql"] as const) {
+        expect(encode({ format: name, ...sqlOptions })).toBe(
+          at.toSQL(sqlOptions),
+        );
+      }
+      // the system zone, which a default decode returns, writes its own name
+      const local = at.toLocal();
+      expect(encode({ format: "SQL", ...sqlOptions }, local)).toBe(
+        local.toSQL(sqlOptions),
       );
       expect(encode({ format, locale })).toBe(at.toFormat(format, { locale }));
     }),

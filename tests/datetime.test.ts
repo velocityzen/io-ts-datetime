@@ -103,6 +103,14 @@ describe("dateTimeFromFormat", () => {
         "2024-01-05 09:03:04.005+05:30",
       ],
       [{ format: "SQL", includeOffset: false }, "2024-01-05 09:03:04.005"],
+      [
+        { format: "SQL", includeZone: true },
+        "2024-01-05 09:03:04.005 UTC+5:30",
+      ],
+      [
+        { format: "SQL", includeZone: true, includeOffsetSpace: false },
+        "2024-01-05 09:03:04.005UTC+5:30",
+      ],
       [{ format: "ISODate" }, "2024-01-05"],
       [{ format: "isodate" }, "2024-01-05"],
       [{ format: "ISO", suppressMilliseconds: true }, iso],
