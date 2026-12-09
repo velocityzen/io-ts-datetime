@@ -8,9 +8,20 @@ import { Settings } from "luxon";
 // PROPERTY_TESTS=nightly asks for a deeper, randomized search. Hegel's own
 // HEGEL_DEFAULT_PROFILE can't name a profile registered here, because
 // registering one already resolves that variable.
-if (process.env.PROPERTY_TESTS === "nightly") {
-  hegel.registerProfile("nightly", { testCases: 2000, derandomize: false });
-  hegel.setDefaultProfile("nightly");
+//
+// PROPERTY_STATISTICS=1 prints, after each property, the share of test cases
+// that recorded each event: how often a property reached what it tests.
+// Vitest hides what passing tests print unless asked:
+//
+//   PROPERTY_STATISTICS=1 npx vitest run --project properties --silent=false
+const nightly = process.env.PROPERTY_TESTS === "nightly";
+const statistics = process.env.PROPERTY_STATISTICS === "1";
+if (nightly || statistics) {
+  hegel.registerProfile("properties", {
+    ...(nightly ? { testCases: 2000, derandomize: false } : {}),
+    ...(statistics ? { showStatistics: true } : {}),
+  });
+  hegel.setDefaultProfile("properties");
 }
 
 // luxon reads a wall-clock time without an offset by starting from the
