@@ -8,7 +8,6 @@ import {
   DateTimeOptions,
   LocaleOptions,
   ToSQLOptions,
-  ToISOFormat,
   ToISOTimeOptions,
 } from "luxon";
 
@@ -18,9 +17,9 @@ export interface DecodeOptions extends DateTimeOptions {
 
 export type DateTimeCodec = Type<DateTime<true>, string>;
 
-type ISOFormat = "ISO" | ToISOFormat;
+type ISOFormat = "ISO" | "Basic" | "basic" | "Extended" | "extended";
 
-type ISOEncodeOptions = ToISOTimeOptions & {
+type ISOEncodeOptions = Omit<ToISOTimeOptions, "format"> & {
   format: ISOFormat;
 };
 
@@ -133,21 +132,21 @@ function getEncode(
     | SQLEncodeOptions
     | FormatEncodeOptions,
 ): (date: DateTime<true>) => string {
-  switch (format.toLowerCase()) {
+  const lowerCaseFormat = format.toLowerCase();
+  switch (lowerCaseFormat) {
     case "isodate":
       return (date) => date.toISODate();
 
     case "iso":
-      // eslint-disable-next-line no-case-declarations
-      const options: ISOEncodeOptions = {
+    case "basic":
+    case "extended": {
+      // luxon only knows the lowercase names, and "ISO" is "extended"
+      const options: ToISOTimeOptions = {
         ...encodeOptions,
-        format: "extended",
+        format: lowerCaseFormat === "basic" ? "basic" : "extended",
       };
       return (date) => date.toISO(options);
-
-    case "basic":
-    case "extended":
-      return (date) => date.toISO(encodeOptions as ISOEncodeOptions);
+    }
 
     case "sql":
       return (date) => date.toSQL(encodeOptions as SQLEncodeOptions);
