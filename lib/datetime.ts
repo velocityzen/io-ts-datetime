@@ -1,6 +1,6 @@
 import { pipe } from "fp-ts/function";
 import * as E from "fp-ts/Either";
-import { Type, string, success, failure, Context } from "io-ts";
+import { Type, string, success, failure, Context, Validation } from "io-ts";
 
 import {
   DateTime,
@@ -45,7 +45,10 @@ export function dateTimeFromFormat(
 ): DateTimeCodec {
   // decode
   const decodeFormat = decodeOptions?.format ?? "ISO";
-  const decode = getDecode(decodeFormat, decodeOptions);
+  const decode = parseWith(
+    getDecode(decodeFormat, decodeOptions),
+    decodeFormat,
+  );
 
   // encode
   const encodeFormat = encodeOptions?.format ?? decodeFormat;
@@ -57,8 +60,7 @@ export function dateTimeFromFormat(
     (u, c) =>
       pipe(
         string.validate(u, c),
-        E.map(decode),
-        E.flatMap(isValid(u, c, decodeFormat)),
+        E.flatMap((s) => decode(s, u, c)),
       ),
     encode,
   );
@@ -75,6 +77,10 @@ export function dateTimeFromDate(
   // encode
   const encodeFormat = encodeOptions?.format ?? "ISO";
   const encode = getEncode(encodeFormat, encodeOptions);
+  const decode = parseWith(
+    (date: Date) => DateTime.fromJSDate(date, decodeOptions),
+    "Date",
+  );
 
   return new Type(
     `DateTime from Date to ${encodeFormat}`,
@@ -82,8 +88,7 @@ export function dateTimeFromDate(
     (u, c) =>
       pipe(
         isDate(u, c),
-        E.map((date) => DateTime.fromJSDate(date, decodeOptions)),
-        E.flatMap(isValid(u, c, "Date")),
+        E.flatMap((date) => decode(date, u, c)),
       ),
     encode,
   );
@@ -97,17 +102,39 @@ function isDate(u: unknown, c: Context) {
   return failure<Date>(u, c, "Input is not an instance of Date");
 }
 
-function isValid(u: unknown, c: Context, decodeFormat: string) {
-  return (date: DateTimeMaybeValid) =>
-    date.isValid
-      ? success<DateTime<true>>(date)
-      : // failure's type argument is the success type
-        failure<DateTime<true>>(
+/**
+ * Runs a luxon parser and turns its result into a validation. luxon returns
+ * an invalid DateTime for input it can't parse, or throws when
+ * `Settings.throwOnInvalid` is on; both become a failure, never an exception.
+ */
+function parseWith<I>(
+  parse: (input: I) => DateTimeMaybeValid,
+  source: string,
+): (input: I, u: unknown, c: Context) => Validation<DateTime<true>> {
+  return (input, u, c) => {
+    let date: DateTimeMaybeValid;
+    try {
+      date = parse(input);
+    } catch (error) {
+      return failure(
+        u,
+        c,
+        error instanceof Error
+          ? error.message
+          : `Failed to decode from ${source}`,
+      );
+    }
+
+    return date.isValid
+      ? success(date)
+      : failure(
           u,
           c,
-          date.invalidExplanation ?? `Failed to decode from ${decodeFormat}`,
+          date.invalidExplanation ?? `Failed to decode from ${source}`,
         );
+  };
 }
+
 function getDecode(
   format: string,
   decodeOptions?: DecodeOptions,
