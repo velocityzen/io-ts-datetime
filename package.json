@@ -1,6 +1,6 @@
 {
   "name": "io-ts-datetime",
-  "version": "1.3.2",
+  "version": "2.0.0",
   "description": "io-ts datetime types with luxon",
   "type": "commonjs",
   "main": "build/cjs/index.js",
@@ -39,7 +39,7 @@
     "format": "prettier . --check",
     "compile:watch": "npm run compile -- --watch",
     "lint": "eslint .",
-    "release": "npm run test && npm run lint && npm run build && release-it",
+    "release": "npm run test && npm run lint && npm run build && release-it --no-increment",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:props": "vitest run --project properties",
@@ -67,7 +67,7 @@
   "bugs": {
     "url": "https://github.com/velocityzen/io-ts-datetime/issues"
   },
-  "homepage": "https://github.com/velocityzen/io-ts-datetime#readme",
+  "homepage": "https://velocityzen.github.io/io-ts-datetime/",
   "peerDependencies": {
     "fp-ts": "^2.16.0",
     "io-ts": "^2.2.20",

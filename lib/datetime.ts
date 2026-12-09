@@ -108,7 +108,8 @@ export interface ISODateEncodeOptions {
  *
  * @category options
  * @since 1.0.0
- * @deprecated Use `ISODateEncodeOptions`.
+ * @deprecated Use `ISODateEncodeOptions`, the same type. This alias will be
+ * removed in 3.0.0.
  */
 export type ISODateEncoderOptions = ISODateEncodeOptions;
 

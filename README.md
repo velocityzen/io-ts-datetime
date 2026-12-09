@@ -3,7 +3,11 @@
 [![NPM Version](https://img.shields.io/npm/v/io-ts-datetime.svg?style=flat-square)](https://www.npmjs.com/package/io-ts-datetime)
 [![NPM Downloads](https://img.shields.io/npm/dt/io-ts-datetime.svg?style=flat-square)](https://www.npmjs.com/package/io-ts-datetime)
 
-[io-ts](https://github.com/gcanti/io-ts) codecs for dates and date-times, using the [luxon](https://moment.github.io/luxon) date-time library.
+[io-ts](https://github.com/gcanti/io-ts) codecs for dates and date-times, using the [luxon](https://moment.github.io/luxon) date-time library: from ISO, SQL, RFC 2822, HTTP and custom-format strings, `Date`s, and Unix times.
+
+**Upgrading from 1.x?** 2.0.0 needs Node 22, `fp-ts` 2.16 and `luxon` 3.5, is imported from the package root only, and changes what `"Extended"` and a codec decoding `"Basic"` encode and what `fromNumber` accepts. The
+[upgrade guide](https://github.com/velocityzen/io-ts-datetime/blob/main/UPGRADING.md)
+lists every change and what to do about it.
 
 # Install
 
@@ -13,7 +17,7 @@
 
 TypeScript users also need [`@types/luxon`](https://www.npmjs.com/package/@types/luxon) 3.3.6 or later, the first release that types `DateTime<true>` (a `DateTime` known to be valid).
 
-The package ships CommonJS and ES modules with type declarations, and needs Node 22 or later. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+The package ships CommonJS and ES modules with type declarations, and needs Node 22 or later. Changes are listed in the [CHANGELOG](https://github.com/velocityzen/io-ts-datetime/blob/main/CHANGELOG.md).
 
 # Usage
 
@@ -42,7 +46,7 @@ PathReporter.report(ISOCodec.decode("2023-13-14"));
 // ["you specified 13 (of type number) as a month, which is invalid"]
 ```
 
-Every codec decodes to a valid luxon `DateTime` (typed `DateTime<true>`) and encodes to a string. `DateTime` is re-exported from the package.
+Every codec decodes to a valid luxon `DateTime` (typed `DateTime<true>`). The Unix-time codecs encode to a number, the others to a string. `DateTime` is re-exported from the package.
 
 ## dateTimeFromFormat(decodeOptions?, encodeOptions?)
 
@@ -52,7 +56,9 @@ Without `decodeOptions.format` it decodes ISO 8601. Without `encodeOptions` it e
 
 ### decodeOptions
 
-- `format` - `"ISO"`, `"SQL"` or a custom format such as `"yyyyMMdd"`; see luxon's [table of tokens](https://moment.github.io/luxon/#/parsing?id=table-of-tokens). Default `"ISO"`. The encode-only names `"Basic"`, `"Extended"` and `"ISODate"` decode as `"ISO"`, which reads them all, so `dateTimeFromFormat({ format: "Basic" })` decodes what it encodes.
+- `format` - `"ISO"`, `"SQL"`, `"RFC2822"`, `"HTTP"` or a custom format such as `"yyyyMMdd"`; see luxon's [table of tokens](https://moment.github.io/luxon/#/parsing?id=table-of-tokens). Default `"ISO"`. The encode-only names `"Basic"`, `"Extended"` and `"ISODate"` decode as `"ISO"`, which reads them all, so `dateTimeFromFormat({ format: "Basic" })` decodes what it encodes.
+  - `"RFC2822"` reads dates as email headers write them: `Fri, 05 Jan 2024 09:03:04 +0530`.
+  - `"HTTP"` reads dates as HTTP headers such as `Last-Modified` write them: `Fri, 05 Jan 2024 03:33:04 GMT`, and the older forms (RFC 850 and `asctime`) a server must also accept.
 - `zone` - string or `Zone` (default: luxon's default zone, the system zone unless changed). Input without an offset is read in this zone, and the result is converted to it. See [Zones](#zones).
 - `setZone` - boolean (default `false`). Keep the fixed offset given in the input, if it has one, instead of converting.
 - `locale` - string (default: luxon's default locale, the system's unless changed). The locale of the resulting `DateTime`, also used to parse custom formats with month or weekday names.
@@ -61,13 +67,16 @@ Without `decodeOptions.format` it decodes ISO 8601. Without `encodeOptions` it e
 
 ### encodeOptions
 
-- `format` - `"ISODate"`, `"ISO"`, `"Basic"`, `"Extended"`, `"SQL"` or a custom format. Default: the decode format.
+- `format` - `"ISO"`, `"Basic"`, `"Extended"`, `"ISODate"`, `"SQL"`, `"RFC2822"`, `"HTTP"` or a custom format. Default: the decode format.
   - `"Extended"` is the same as `"ISO"`: `2024-01-05T09:03:04.005+05:30`.
   - `"Basic"` is ISO without the `-` and `:` delimiters in the date and time: `20240105T090304.005+05:30`.
+  - `"ISODate"` is the date only: `2024-01-05`.
+  - `"RFC2822"` writes `Fri, 05 Jan 2024 09:03:04 +0530`, without the milliseconds.
+  - `"HTTP"` writes `Fri, 05 Jan 2024 03:33:04 GMT`: always in GMT, without the milliseconds.
 
-Format names are matched case-insensitively, so `"iso"` and `"sql"` work too. The other options depend on the format:
+Format names are matched case-insensitively. The option types accept each name as written above or in lowercase (`"iso"`, `"isodate"`, `"rfc2822"`). The other options depend on the format:
 
-- `ISODate` - no other options.
+- `ISODate`, `RFC2822`, `HTTP` - no other options.
 - `ISO`, `Basic`, `Extended` - the options of luxon's `toISO`:
   - `suppressSeconds` - boolean (default `false`). Leave out the seconds if they are 0.
   - `suppressMilliseconds` - boolean (default `false`). Leave out the milliseconds if they are 0.
@@ -80,7 +89,7 @@ Format names are matched case-insensitively, so `"iso"` and `"sql"` work too. Th
   - `includeOffsetSpace` - boolean (default `true`). Put a space between the time and the offset, as in `05:15:16.345 -04:00`.
 - Custom format - the options of luxon's `toFormat`, such as `locale`, which override the `DateTime`'s own.
 
-The option types are exported: `DecodeOptions`, `EncodeOptions` (the union of `ISOEncodeOptions`, `SQLEncodeOptions`, `FormatEncodeOptions` and `ISODateEncoderOptions`), `ISOFormat` and `DateTimeCodec`.
+The option types are exported: `DecodeOptions`; `EncodeOptions`, the union of `ISOEncodeOptions`, `ISODateEncodeOptions`, `SQLEncodeOptions`, `RFC2822EncodeOptions`, `HTTPEncodeOptions` and `FormatEncodeOptions`; `ISOFormat`; and `DateTimeCodec`, the type of the codec.
 
 ## dateTimeFromDate(decodeOptions?, encodeOptions?)
 
@@ -88,11 +97,32 @@ Returns a codec that decodes a `DateTime` from a `Date` and encodes it to a stri
 
 ### decodeOptions
 
+The options of luxon's `fromJSDate`, exported as `InstantDecodeOptions`:
+
 - `zone` - string or `Zone` (default: luxon's default zone). The result is converted to this zone.
+- `locale`, `outputCalendar`, `numberingSystem`, `weekSettings` - the `DateTime`'s, as for `dateTimeFromFormat`.
 
 ### encodeOptions
 
 The same as for `dateTimeFromFormat`. Default `"ISO"`.
+
+## dateTimeFromMillis(decodeOptions?) and dateTimeFromSeconds(decodeOptions?)
+
+Return codecs between a `DateTime` and a Unix time, the number of milliseconds or seconds since 1970-01-01T00:00:00Z. `decodeOptions` are the same as for `dateTimeFromDate`.
+
+```ts
+import { dateTimeFromSeconds } from "io-ts-datetime";
+
+const codec = dateTimeFromSeconds({ zone: "utc" });
+
+codec.decode(1704425584.005); // Right: 2024-01-05T03:33:04.005Z
+codec.decode(Number.NaN); // Left: "Input NaN is not a finite number"
+```
+
+- `dateTimeFromMillis` reads and writes what `Date#getTime` and `DateTime#toMillis` do: `1704425584005`. A fraction of a millisecond is rounded.
+- `dateTimeFromSeconds` reads and writes what JWTs (`exp`, `iat`) and many APIs use: `1704425584` or, with milliseconds, `1704425584.005`. It decodes to the nearest millisecond, so what it encodes decodes to the same `DateTime`; luxon's own `DateTime.fromSeconds(dt.toSeconds())` can be a fraction of a millisecond off.
+
+The codec type is exported as `DateTimeNumberCodec`.
 
 ## Zones
 
@@ -107,8 +137,9 @@ Input without an offset, such as a custom format with no zone token, is read in 
 
 `decode` returns `Left` and never throws, even with luxon's `Settings.throwOnInvalid` on:
 
-- Input of the wrong type fails. For `dateTimeFromFormat`, which takes a string, the error has no message, as with io-ts's `string`, and `PathReporter` prints its default: `Invalid value 1 supplied to : DateTime from ISO to ISO`. For `dateTimeFromDate`, which takes a `Date`, the message is `Input is not an instance of Date`.
-- Input luxon can't parse, or an unknown zone, fails with luxon's explanation as the message, such as `the input "nope" can't be parsed as ISO 8601`.
+- Input of the wrong type fails. For `dateTimeFromFormat`, which takes a string, and the Unix-time codecs, which take a number, the error has no message, as with io-ts's `string` and `number`, and `PathReporter` prints its default: `Invalid value 1 supplied to : DateTime from ISO to ISO`. For `dateTimeFromDate`, which takes a `Date`, the message is `Input is not an instance of Date`.
+- Input luxon can't parse, or an unknown zone, fails with luxon's explanation as the message, such as `the input "nope" can't be parsed as ISO 8601`. (luxon 3.7 explains an HTTP date it can't parse as `the input "[object Object]"`; the codec names the input instead.)
+- The Unix-time codecs reject `NaN` and `Infinity` (`Input NaN is not a finite number`) and times a `Date` can't hold, more than 8.64e15 milliseconds either side of 1970 (`Input 10000000000000000 is out of range: a DateTime holds at most 8640000000000000 milliseconds either side of 1970`).
 
 Each error carries the input as its `value`, so `PathReporter` and other reporters show it.
 
@@ -116,12 +147,13 @@ Each error carries the input as its `value`, so `PathReporter` and other reporte
 
 Decoding and encoding are luxon's, and so are these limits:
 
-- **Years.** ISO reads back every year luxon can represent. SQL and custom formats read back years 0 to 9999: outside them luxon writes a sign or more digits than it parses.
+- **Years.** ISO and the Unix times read back every year luxon can represent. SQL, RFC 2822, HTTP and custom formats read back years 0 to 9999: outside them luxon writes a sign or more digits than it parses.
+- **Seconds.** RFC 2822 and HTTP have no milliseconds, so a `DateTime` decodes back to the start of its second. HTTP is always in GMT, so with `setZone` it decodes back in UTC, not in the offset it was encoded from.
 - **Offsets with seconds.** Before standard time, zones ran on local mean time, with offsets such as `-00:16:08` (Africa/Abidjan until 1912). ISO, SQL and the `Z` tokens write the offset to the minute, so such an instant decodes up to a minute off ([luxon#1851](https://github.com/moment/luxon/issues/1851)). In the system zone, luxon reads the offset rounded to the minute but writes dates with its seconds, so a date without a time can encode as the day before: with the system zone in New York, `11/18/1883` decodes and writes back as `11/17/1883`.
 - **Wall-clock times next to a transition.** A time without an offset is read in `zone` from luxon's guess of the offset. In a zone whose offset has changed since (America/Scoresbysund in 2024), a time within an hour of a past DST transition can be read an hour off, and the result can depend on the current date ([luxon#1863](https://github.com/moment/luxon/issues/1863)). Input with an offset, or `zone: "utc"`, is not affected.
 - **Offsets in custom formats.** luxon writes an offset in Latin digits but reads it in the `numberingSystem`'s, so with a system other than `latn` a format with `Z`, `ZZ` or `ZZZ` can't decode what it encodes. `Z` writes minutes without padding (`+1:5` for `+01:05`) and reads only two digits, so it can't read back an offset of 1 to 9 minutes past the hour; `ZZ` and `ZZZ` can.
 - **Localized macros.** luxon doesn't parse the zone name that `ttt`, `tttt`, `TTT`, `TTTT`, `fff`, `ffff`, `FFF` and `FFFF` write (`1:05:07 PM UTC`), so a codec with one of them can't decode what it encodes. Nor does it parse the `น.` that ends a Thai time, as `t`, `T`, `f` and `ff` write it (`13:05 น.`).
-- **Unix timestamps.** luxon writes the tokens `X` and `x` (seconds and milliseconds since 1970) but doesn't parse them, so a codec decoding with either fails on every input. Read timestamps with luxon's `DateTime.fromSeconds` or `DateTime.fromMillis` instead.
+- **Unix times as tokens.** luxon writes the tokens `X` and `x` (seconds and milliseconds since 1970) but doesn't parse them, so a custom format with either fails on every input. Use `dateTimeFromSeconds` or `dateTimeFromMillis` instead.
 - **Formats without a year or date.** `MMdd` is read in the current year, so `0229` decodes only in leap years. `HHmm` is read on the current day.
 - **Names in other calendars.** Month and weekday names come from the locale's default calendar. For locales whose calendar isn't Gregorian, such as Thai, set `outputCalendar: "gregory"` so that encode writes Gregorian names. luxon 3.7 can't read back the Japanese and Persian month names it writes, or fullwide digits (`２０２４`): such input fails to decode.
 - **The ends of the range.** luxon needs the wall-clock time in range too, so a `Date` on the first or last day of the range JavaScript allows (years -271821 and 275760) may fail to decode, depending on the zone. Input without an offset, such as an ISO date, can fail on the first two days too: luxon guesses its offset from the zone's offset today, which can be a day away from the offset then (Pacific/Kiritimati: `+14:00` now, `-10:29` then).
@@ -144,7 +176,7 @@ The rest of the cost is luxon's. On Node 26, a decode of ISO, SQL or a custom fo
 
 ## From and To Number
 
-Two helpers wrap a codec for dates stored as numbers, such as `20240723` for `yyyyMMdd`.
+Two helpers wrap a codec for dates stored as numbers, such as `20240723` for `yyyyMMdd`. For Unix times, use `dateTimeFromMillis` and `dateTimeFromSeconds`.
 
 ### fromNumber(codec, nameOrOptions?)
 
@@ -157,9 +189,13 @@ The options type is exported as `FromNumberOptions`.
 
 `NaN`, `Infinity` and numbers beyond `Number.MAX_SAFE_INTEGER` are rejected: the last digits of such a number may already have been rounded.
 
-### toNumber(codec, name?)
+### toNumber(codec, nameOrOptions?)
 
 Encodes to a number: `Number(codec.encode(date))`. Decoding is `codec`'s, so wrap with `fromNumber` too to decode numbers.
+
+- `name` - the codec's name (a string as the second argument also sets it).
+
+The options type is exported as `ToNumberOptions`.
 
 ```ts
 import { dateTimeFromFormat, fromNumber, toNumber } from "io-ts-datetime";
@@ -181,6 +217,17 @@ const time = toNumber(
 - The format must produce digits only; anything else encodes as `NaN`.
 - A number holds 15 digits exactly (16 below 9007199254740991). `yyyyMMddHHmmss` (14) fits; `yyyyMMddHHmmssSSS` (17) does not, and `fromNumber` rejects it rather than decode a date a millisecond off.
 - Leading zeros are lost in the number. Formats that can start with `0` (`HHmm`, `MMdd`, `ddMMyyyy`) need `fromNumber`'s `length`.
+
+# Documentation
+
+- [API reference](https://velocityzen.github.io/io-ts-datetime/), generated
+  from the source with `npm run docs` by
+  [fp-ts-docs](https://github.com/velocityzen/fp-ts-docs), with an example for
+  each codec
+- [Upgrading from 1.x to 2.0](https://github.com/velocityzen/io-ts-datetime/blob/main/UPGRADING.md)
+- [CHANGELOG](https://github.com/velocityzen/io-ts-datetime/blob/main/CHANGELOG.md)
+- [luxon's documentation](https://moment.github.io/luxon), for formats, zones
+  and locales
 
 # License
 

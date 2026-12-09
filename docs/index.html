@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="fp-ts-docs">
+<title>io-ts-datetime</title>
+<meta name="description" content="io-ts-datetime">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("fp-ts-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script defer src="assets/search-index.js"></script>
+<script defer src="assets/app.js"></script>
+</head>
+<body data-root="">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+<button class="icon-button menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false"><span></span></button>
+<a class="brand" href="index.html">io-ts-datetime</a>
+<button class="search-trigger" type="button" aria-label="Search"><span>Search</span><kbd>/</kbd></button>
+<nav class="topbar-links"><a class="topbar-link" href="https://velocityzen.github.io/io-ts-datetime/">Homepage</a><button class="icon-button theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle color theme"></button></nav>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav class="sidebar-nav" aria-label="Modules"><a class="nav-link" href="index.html" aria-current="page">Home</a><a class="nav-link" href="modules/index.html">Modules</a><ul class="module-list"><li><a href="modules/datetime.ts.html">datetime</a></li><li><a href="modules/index.ts.html">index</a></li><li><a href="modules/number.ts.html">number</a></li></ul></nav></aside>
+<main id="content" class="content"><div class="prose"><h1 id="io-ts-datetime">io-ts-datetime</h1>
+<p><a href="https://www.npmjs.com/package/io-ts-datetime"><img src="https://img.shields.io/npm/v/io-ts-datetime.svg?style=flat-square" alt="NPM Version"></a>
+<a href="https://www.npmjs.com/package/io-ts-datetime"><img src="https://img.shields.io/npm/dt/io-ts-datetime.svg?style=flat-square" alt="NPM Downloads"></a></p>
+<p><a href="https://github.com/gcanti/io-ts">io-ts</a> codecs for dates and date-times, using the <a href="https://moment.github.io/luxon">luxon</a> date-time library: from ISO, SQL, RFC 2822, HTTP and custom-format strings, <code>Date</code>s, and Unix times.</p>
+<p><strong>Upgrading from 1.x?</strong> 2.0.0 needs Node 22, <code>fp-ts</code> 2.16 and <code>luxon</code> 3.5, is imported from the package root only, and changes what <code>&quot;Extended&quot;</code> and a codec decoding <code>&quot;Basic&quot;</code> encode and what <code>fromNumber</code> accepts. The
+<a href="https://github.com/velocityzen/io-ts-datetime/blob/main/UPGRADING.md">upgrade guide</a>
+lists every change and what to do about it.</p>
+<h1 id="install">Install</h1>
+<p><a href="https://moment.github.io/luxon"><code>luxon</code></a> (3.5 or later), <a href="https://github.com/gcanti/fp-ts"><code>fp-ts</code></a> (2.16 or later) and <a href="https://github.com/gcanti/io-ts"><code>io-ts</code></a> (2.2.20 or later) are peer dependencies:</p>
+<p><code>npm i io-ts-datetime luxon fp-ts io-ts</code></p>
+<p>TypeScript users also need <a href="https://www.npmjs.com/package/@types/luxon"><code>@types/luxon</code></a> 3.3.6 or later, the first release that types <code>DateTime&lt;true&gt;</code> (a <code>DateTime</code> known to be valid).</p>
+<p>The package ships CommonJS and ES modules with type declarations, and needs Node 22 or later. Changes are listed in the <a href="https://github.com/velocityzen/io-ts-datetime/blob/main/CHANGELOG.md">CHANGELOG</a>.</p>
+<h1 id="usage">Usage</h1>
+<pre class="code" data-language="ts"><code><span class="tok-keyword">import</span> <span class="tok-punctuation">{</span> isRight <span class="tok-punctuation">}</span> <span class="tok-keyword">from</span> <span class="tok-string">&quot;fp-ts/Either&quot;</span><span class="tok-punctuation">;</span>
+<span class="tok-keyword">import</span> <span class="tok-punctuation">{</span> <span class="tok-type">PathReporter</span> <span class="tok-punctuation">}</span> <span class="tok-keyword">from</span> <span class="tok-string">&quot;io-ts/PathReporter&quot;</span><span class="tok-punctuation">;</span>
+<span class="tok-keyword">import</span> <span class="tok-punctuation">{</span> dateTimeFromFormat <span class="tok-punctuation">}</span> <span class="tok-keyword">from</span> <span class="tok-string">&quot;io-ts-datetime&quot;</span><span class="tok-punctuation">;</span>
+
+<span class="tok-keyword">const</span> <span class="tok-declaration">ISOCodec</span> <span class="tok-punctuation">=</span> <span class="tok-function">dateTimeFromFormat</span><span class="tok-punctuation">(</span><span class="tok-punctuation">{</span> setZone<span class="tok-punctuation">:</span> <span class="tok-builtin">true</span> <span class="tok-punctuation">}</span><span class="tok-punctuation">)</span><span class="tok-punctuation">;</span>
+<span class="tok-keyword">const</span> <span class="tok-declaration">result</span> <span class="tok-punctuation">=</span> ISOCodec<span class="tok-punctuation">.</span><span class="tok-function">decode</span><span class="tok-punctuation">(</span><span class="tok-string">&quot;2023-03-14T14:25:22.663-04:00&quot;</span><span class="tok-punctuation">)</span><span class="tok-punctuation">;</span>
+
+<span class="tok-keyword">if</span> <span class="tok-punctuation">(</span><span class="tok-function">isRight</span><span class="tok-punctuation">(</span>result<span class="tok-punctuation">)</span><span class="tok-punctuation">)</span> <span class="tok-punctuation">{</span>
+  ISOCodec<span class="tok-punctuation">.</span><span class="tok-function">encode</span><span class="tok-punctuation">(</span>result<span class="tok-punctuation">.</span>right<span class="tok-punctuation">)</span><span class="tok-punctuation">;</span>
+  <span class="tok-comment">// &quot;2023-03-14T14:25:22.663-04:00&quot;</span>
+<span class="tok-punctuation">}</span>
+
+<span class="tok-keyword">const</span> <span class="tok-declaration">SQLCodec</span> <span class="tok-punctuation">=</span> <span class="tok-function">dateTimeFromFormat</span><span class="tok-punctuation">(</span><span class="tok-punctuation">{</span> format<span class="tok-punctuation">:</span> <span class="tok-string">&quot;SQL&quot;</span> <span class="tok-punctuation">}</span><span class="tok-punctuation">,</span> <span class="tok-punctuation">{</span> format<span class="tok-punctuation">:</span> <span class="tok-string">&quot;ISODate&quot;</span> <span class="tok-punctuation">}</span><span class="tok-punctuation">)</span><span class="tok-punctuation">;</span>
+<span class="tok-keyword">const</span> <span class="tok-declaration">sql</span> <span class="tok-punctuation">=</span> SQLCodec<span class="tok-punctuation">.</span><span class="tok-function">decode</span><span class="tok-punctuation">(</span><span class="tok-string">&quot;2023-03-14 14:25:22&quot;</span><span class="tok-punctuation">)</span><span class="tok-punctuation">;</span>
+
+<span class="tok-keyword">if</span> <span class="tok-punctuation">(</span><span class="tok-function">isRight</span><span class="tok-punctuation">(</span>sql<span class="tok-punctuation">)</span><span class="tok-punctuation">)</span> <span class="tok-punctuation">{</span>
+  SQLCodec<span class="tok-punctuation">.</span><span class="tok-function">encode</span><span class="tok-punctuation">(</span>sql<span class="tok-punctuation">.</span>right<span class="tok-punctuation">)</span><span class="tok-punctuation">;</span>
+  <span class="tok-comment">// &quot;2023-03-14&quot;</span>
+<span class="tok-punctuation">}</span>
+
+PathReporter<span class="tok-punctuation">.</span><span class="tok-function">report</span><span class="tok-punctuation">(</span>ISOCodec<span class="tok-punctuation">.</span><span class="tok-function">decode</span><span class="tok-punctuation">(</span><span class="tok-string">&quot;2023-13-14&quot;</span><span class="tok-punctuation">)</span><span class="tok-punctuation">)</span><span class="tok-punctuation">;</span>
+<span class="tok-comment">// [&quot;you specified 13 (of type number) as a month, which is invalid&quot;]</span></code></pre>
+<p>Every codec decodes to a valid luxon <code>DateTime</code> (typed <code>DateTime&lt;true&gt;</code>). The Unix-time codecs encode to a number, the others to a string. <code>DateTime</code> is re-exported from the package.</p>
+<h2 id="datetimefromformatdecodeoptions-encodeoptions">dateTimeFromFormat(decodeOptions?, encodeOptions?)</h2>
+<p>Returns a codec that decodes a <code>DateTime</code> from a string and encodes it back to a string.</p>
+<p>Without <code>decodeOptions.format</code> it decodes ISO 8601. Without <code>encodeOptions</code> it encodes to the format it decodes, so <code>dateTimeFromFormat()</code> decodes and encodes ISO.</p>
+<h3 id="decodeoptions">decodeOptions</h3>
+<ul>
+<li><code>format</code> - <code>&quot;ISO&quot;</code>, <code>&quot;SQL&quot;</code>, <code>&quot;RFC2822&quot;</code>, <code>&quot;HTTP&quot;</code> or a custom format such as <code>&quot;yyyyMMdd&quot;</code>; see luxon&#39;s <a href="https://moment.github.io/luxon/#/parsing?id=table-of-tokens">table of tokens</a>. Default <code>&quot;ISO&quot;</code>. The encode-only names <code>&quot;Basic&quot;</code>, <code>&quot;Extended&quot;</code> and <code>&quot;ISODate&quot;</code> decode as <code>&quot;ISO&quot;</code>, which reads them all, so <code>dateTimeFromFormat({ format: &quot;Basic&quot; })</code> decodes what it encodes.
+<ul>
+<li><code>&quot;RFC2822&quot;</code> reads dates as email headers write them: <code>Fri, 05 Jan 2024 09:03:04 +0530</code>.</li>
+<li><code>&quot;HTTP&quot;</code> reads dates as HTTP headers such as <code>Last-Modified</code> write them: <code>Fri, 05 Jan 2024 03:33:04 GMT</code>, and the older forms (RFC 850 and <code>asctime</code>) a server must also accept.</li>
+</ul></li>
+<li><code>zone</code> - string or <code>Zone</code> (default: luxon&#39;s default zone, the system zone unless changed). Input without an offset is read in this zone, and the result is converted to it. See <a href="#zones">Zones</a>.</li>
+<li><code>setZone</code> - boolean (default <code>false</code>). Keep the fixed offset given in the input, if it has one, instead of converting.</li>
+<li><code>locale</code> - string (default: luxon&#39;s default locale, the system&#39;s unless changed). The locale of the resulting <code>DateTime</code>, also used to parse custom formats with month or weekday names.</li>
+<li><code>outputCalendar</code> - string. The output calendar of the resulting <code>DateTime</code>.</li>
+<li><code>numberingSystem</code> - string. The numbering system of the resulting <code>DateTime</code>, also used to parse digits in custom formats.</li>
+</ul>
+<h3 id="encodeoptions">encodeOptions</h3>
+<ul>
+<li><code>format</code> - <code>&quot;ISO&quot;</code>, <code>&quot;Basic&quot;</code>, <code>&quot;Extended&quot;</code>, <code>&quot;ISODate&quot;</code>, <code>&quot;SQL&quot;</code>, <code>&quot;RFC2822&quot;</code>, <code>&quot;HTTP&quot;</code> or a custom format. Default: the decode format.
+<ul>
+<li><code>&quot;Extended&quot;</code> is the same as <code>&quot;ISO&quot;</code>: <code>2024-01-05T09:03:04.005+05:30</code>.</li>
+<li><code>&quot;Basic&quot;</code> is ISO without the <code>-</code> and <code>:</code> delimiters in the date and time: <code>20240105T090304.005+05:30</code>.</li>
+<li><code>&quot;ISODate&quot;</code> is the date only: <code>2024-01-05</code>.</li>
+<li><code>&quot;RFC2822&quot;</code> writes <code>Fri, 05 Jan 2024 09:03:04 +0530</code>, without the milliseconds.</li>
+<li><code>&quot;HTTP&quot;</code> writes <code>Fri, 05 Jan 2024 03:33:04 GMT</code>: always in GMT, without the milliseconds.</li>
+</ul></li>
+</ul>
+<p>Format names are matched case-insensitively. The option types accept each name as written above or in lowercase (<code>&quot;iso&quot;</code>, <code>&quot;isodate&quot;</code>, <code>&quot;rfc2822&quot;</code>). The other options depend on the format:</p>
+<ul>
+<li><code>ISODate</code>, <code>RFC2822</code>, <code>HTTP</code> - no other options.</li>
+<li><code>ISO</code>, <code>Basic</code>, <code>Extended</code> - the options of luxon&#39;s <code>toISO</code>:
+<ul>
+<li><code>suppressSeconds</code> - boolean (default <code>false</code>). Leave out the seconds if they are 0.</li>
+<li><code>suppressMilliseconds</code> - boolean (default <code>false</code>). Leave out the milliseconds if they are 0.</li>
+<li><code>includeOffset</code> - boolean (default <code>true</code>). Include the offset, such as <code>Z</code> or <code>-04:00</code>.</li>
+<li><code>extendedZone</code> - boolean (default <code>false</code>). Add the zone name in brackets, as in <code>2024-01-05T09:03:04.005-05:00[America/New_York]</code>.</li>
+<li><code>precision</code> - <code>&quot;year&quot;</code>, <code>&quot;month&quot;</code>, <code>&quot;day&quot;</code>, <code>&quot;hour&quot;</code>, <code>&quot;minute&quot;</code>, <code>&quot;second&quot;</code> or <code>&quot;millisecond&quot;</code> (default <code>&quot;millisecond&quot;</code>; luxon 3.7 or later). The smallest unit written: <code>&quot;minute&quot;</code> gives <code>2024-01-05T09:03-05:00</code>. With <code>&quot;year&quot;</code>, <code>&quot;month&quot;</code> or <code>&quot;day&quot;</code>, also set <code>includeOffset: false</code>: luxon still appends the offset, as in <code>2024-05:00</code>, which ISO decoding rejects or reads as a time of day.</li>
+</ul></li>
+<li><code>SQL</code> - the options of luxon&#39;s <code>toSQL</code>:
+<ul>
+<li><code>includeZone</code> - boolean (default <code>false</code>). Include the zone, such as <code>America/New_York</code>. Overrides <code>includeOffset</code>.</li>
+<li><code>includeOffset</code> - boolean (default <code>true</code>). Include the offset, such as <code>Z</code> or <code>-04:00</code>.</li>
+<li><code>includeOffsetSpace</code> - boolean (default <code>true</code>). Put a space between the time and the offset, as in <code>05:15:16.345 -04:00</code>.</li>
+</ul></li>
+<li>Custom format - the options of luxon&#39;s <code>toFormat</code>, such as <code>locale</code>, which override the <code>DateTime</code>&#39;s own.</li>
+</ul>
+<p>The option types are exported: <code>DecodeOptions</code>; <code>EncodeOptions</code>, the union of <code>ISOEncodeOptions</code>, <code>ISODateEncodeOptions</code>, <code>SQLEncodeOptions</code>, <code>RFC2822EncodeOptions</code>, <code>HTTPEncodeOptions</code> and <code>FormatEncodeOptions</code>; <code>ISOFormat</code>; and <code>DateTimeCodec</code>, the type of the codec.</p>
+<h2 id="datetimefromdatedecodeoptions-encodeoptions">dateTimeFromDate(decodeOptions?, encodeOptions?)</h2>
+<p>Returns a codec that decodes a <code>DateTime</code> from a <code>Date</code> and encodes it to a string. A <code>Date</code> from another realm (a <code>vm</code> context, an iframe, jsdom) is accepted too.</p>
+<h3 id="decodeoptions-1">decodeOptions</h3>
+<p>The options of luxon&#39;s <code>fromJSDate</code>, exported as <code>InstantDecodeOptions</code>:</p>
+<ul>
+<li><code>zone</code> - string or <code>Zone</code> (default: luxon&#39;s default zone). The result is converted to this zone.</li>
+<li><code>locale</code>, <code>outputCalendar</code>, <code>numberingSystem</code>, <code>weekSettings</code> - the <code>DateTime</code>&#39;s, as for <code>dateTimeFromFormat</code>.</li>
+</ul>
+<h3 id="encodeoptions-1">encodeOptions</h3>
+<p>The same as for <code>dateTimeFromFormat</code>. Default <code>&quot;ISO&quot;</code>.</p>
+<h2 id="datetimefrommillisdecodeoptions-and-datetimefromsecondsdecodeoptions">dateTimeFromMillis(decodeOptions?) and dateTimeFromSeconds(decodeOptions?)</h2>
+<p>Return codecs between a <code>DateTime</code> and a Unix time, the number of milliseconds or seconds since 1970-01-01T00:00:00Z. <code>decodeOptions</code> are the same as for <code>dateTimeFromDate</code>.</p>
+<pre class="code" data-language="ts"><code><span class="tok-keyword">import</span> <span class="tok-punctuation">{</span> dateTimeFromSeconds <span class="tok-punctuation">}</span> <span class="tok-keyword">from</span> <span class="tok-string">&quot;io-ts-datetime&quot;</span><span class="tok-punctuation">;</span>
+
+<span class="tok-keyword">const</span> <span class="tok-declaration">codec</span> <span class="tok-punctuation">=</span> <span class="tok-function">dateTimeFromSeconds</span><span class="tok-punctuation">(</span><span class="tok-punctuation">{</span> zone<span class="tok-punctuation">:</span> <span class="tok-string">&quot;utc&quot;</span> <span class="tok-punctuation">}</span><span class="tok-punctuation">)</span><span class="tok-punctuation">;</span>
+
+codec<span class="tok-punctuation">.</span><span class="tok-function">decode</span><span class="tok-punctuation">(</span><span class="tok-number">1704425584.005</span><span class="tok-punctuation">)</span><span class="tok-punctuation">;</span> <span class="tok-comment">// Right: 2024-01-05T03:33:04.005Z</span>
+codec<span class="tok-punctuation">.</span><span class="tok-function">decode</span><span class="tok-punctuation">(</span>Number<span class="tok-punctuation">.</span><span class="tok-type">NaN</span><span class="tok-punctuation">)</span><span class="tok-punctuation">;</span> <span class="tok-comment">// Left: &quot;Input NaN is not a finite number&quot;</span></code></pre>
+<ul>
+<li><code>dateTimeFromMillis</code> reads and writes what <code>Date#getTime</code> and <code>DateTime#toMillis</code> do: <code>1704425584005</code>. A fraction of a millisecond is rounded.</li>
+<li><code>dateTimeFromSeconds</code> reads and writes what JWTs (<code>exp</code>, <code>iat</code>) and many APIs use: <code>1704425584</code> or, with milliseconds, <code>1704425584.005</code>. It decodes to the nearest millisecond, so what it encodes decodes to the same <code>DateTime</code>; luxon&#39;s own <code>DateTime.fromSeconds(dt.toSeconds())</code> can be a fraction of a millisecond off.</li>
+</ul>
+<p>The codec type is exported as <code>DateTimeNumberCodec</code>.</p>
+<h2 id="zones">Zones</h2>
+<p>Unless <code>zone</code> or <code>setZone</code> is set, <code>decode</code> converts to luxon&#39;s default zone (<code>Settings.defaultZone</code>, the system zone unless changed), and <code>encode</code> writes the <code>DateTime</code> in its own zone. The instant is kept, but the output depends on the zone of the machine: on a host in New York, <code>2024-01-05T09:03:04.005+05:30</code> decodes and re-encodes as <code>2024-01-04T22:33:04.005-05:00</code>.</p>
+<ul>
+<li>To keep the offset of the input, set <code>setZone: true</code>.</li>
+<li>To work in one zone everywhere, set <code>zone</code>, such as <code>zone: &quot;utc&quot;</code> or <code>zone: &quot;Europe/Berlin&quot;</code>.</li>
+</ul>
+<p>Input without an offset, such as a custom format with no zone token, is read in <code>zone</code>.</p>
+<h2 id="failures">Failures</h2>
+<p><code>decode</code> returns <code>Left</code> and never throws, even with luxon&#39;s <code>Settings.throwOnInvalid</code> on:</p>
+<ul>
+<li>Input of the wrong type fails. For <code>dateTimeFromFormat</code>, which takes a string, and the Unix-time codecs, which take a number, the error has no message, as with io-ts&#39;s <code>string</code> and <code>number</code>, and <code>PathReporter</code> prints its default: <code>Invalid value 1 supplied to : DateTime from ISO to ISO</code>. For <code>dateTimeFromDate</code>, which takes a <code>Date</code>, the message is <code>Input is not an instance of Date</code>.</li>
+<li>Input luxon can&#39;t parse, or an unknown zone, fails with luxon&#39;s explanation as the message, such as <code>the input &quot;nope&quot; can&#39;t be parsed as ISO 8601</code>. (luxon 3.7 explains an HTTP date it can&#39;t parse as <code>the input &quot;[object Object]&quot;</code>; the codec names the input instead.)</li>
+<li>The Unix-time codecs reject <code>NaN</code> and <code>Infinity</code> (<code>Input NaN is not a finite number</code>) and times a <code>Date</code> can&#39;t hold, more than 8.64e15 milliseconds either side of 1970 (<code>Input 10000000000000000 is out of range: a DateTime holds at most 8640000000000000 milliseconds either side of 1970</code>).</li>
+</ul>
+<p>Each error carries the input as its <code>value</code>, so <code>PathReporter</code> and other reporters show it.</p>
+<h2 id="limits">Limits</h2>
+<p>Decoding and encoding are luxon&#39;s, and so are these limits:</p>
+<ul>
+<li><strong>Years.</strong> ISO and the Unix times read back every year luxon can represent. SQL, RFC 2822, HTTP and custom formats read back years 0 to 9999: outside them luxon writes a sign or more digits than it parses.</li>
+<li><strong>Seconds.</strong> RFC 2822 and HTTP have no milliseconds, so a <code>DateTime</code> decodes back to the start of its second. HTTP is always in GMT, so with <code>setZone</code> it decodes back in UTC, not in the offset it was encoded from.</li>
+<li><strong>Offsets with seconds.</strong> Before standard time, zones ran on local mean time, with offsets such as <code>-00:16:08</code> (Africa/Abidjan until 1912). ISO, SQL and the <code>Z</code> tokens write the offset to the minute, so such an instant decodes up to a minute off (<a href="https://github.com/moment/luxon/issues/1851">luxon#1851</a>). In the system zone, luxon reads the offset rounded to the minute but writes dates with its seconds, so a date without a time can encode as the day before: with the system zone in New York, <code>11/18/1883</code> decodes and writes back as <code>11/17/1883</code>.</li>
+<li><strong>Wall-clock times next to a transition.</strong> A time without an offset is read in <code>zone</code> from luxon&#39;s guess of the offset. In a zone whose offset has changed since (America/Scoresbysund in 2024), a time within an hour of a past DST transition can be read an hour off, and the result can depend on the current date (<a href="https://github.com/moment/luxon/issues/1863">luxon#1863</a>). Input with an offset, or <code>zone: &quot;utc&quot;</code>, is not affected.</li>
+<li><strong>Offsets in custom formats.</strong> luxon writes an offset in Latin digits but reads it in the <code>numberingSystem</code>&#39;s, so with a system other than <code>latn</code> a format with <code>Z</code>, <code>ZZ</code> or <code>ZZZ</code> can&#39;t decode what it encodes. <code>Z</code> writes minutes without padding (<code>+1:5</code> for <code>+01:05</code>) and reads only two digits, so it can&#39;t read back an offset of 1 to 9 minutes past the hour; <code>ZZ</code> and <code>ZZZ</code> can.</li>
+<li><strong>Localized macros.</strong> luxon doesn&#39;t parse the zone name that <code>ttt</code>, <code>tttt</code>, <code>TTT</code>, <code>TTTT</code>, <code>fff</code>, <code>ffff</code>, <code>FFF</code> and <code>FFFF</code> write (<code>1:05:07 PM UTC</code>), so a codec with one of them can&#39;t decode what it encodes. Nor does it parse the <code>น.</code> that ends a Thai time, as <code>t</code>, <code>T</code>, <code>f</code> and <code>ff</code> write it (<code>13:05 น.</code>).</li>
+<li><strong>Unix times as tokens.</strong> luxon writes the tokens <code>X</code> and <code>x</code> (seconds and milliseconds since 1970) but doesn&#39;t parse them, so a custom format with either fails on every input. Use <code>dateTimeFromSeconds</code> or <code>dateTimeFromMillis</code> instead.</li>
+<li><strong>Formats without a year or date.</strong> <code>MMdd</code> is read in the current year, so <code>0229</code> decodes only in leap years. <code>HHmm</code> is read on the current day.</li>
+<li><strong>Names in other calendars.</strong> Month and weekday names come from the locale&#39;s default calendar. For locales whose calendar isn&#39;t Gregorian, such as Thai, set <code>outputCalendar: &quot;gregory&quot;</code> so that encode writes Gregorian names. luxon 3.7 can&#39;t read back the Japanese and Persian month names it writes, or fullwide digits (<code>２０２４</code>): such input fails to decode.</li>
+<li><strong>The ends of the range.</strong> luxon needs the wall-clock time in range too, so a <code>Date</code> on the first or last day of the range JavaScript allows (years -271821 and 275760) may fail to decode, depending on the zone. Input without an offset, such as an ISO date, can fail on the first two days too: luxon guesses its offset from the zone&#39;s offset today, which can be a day away from the offset then (Pacific/Kiritimati: <code>+14:00</code> now, <code>-10:29</code> then).</li>
+</ul>
+<h2 id="is-and-encode">is and encode</h2>
+<p>Every codec&#39;s <code>is</code> accepts any valid luxon <code>DateTime</code>, including one created by another copy of luxon (a duplicate install, or luxon&#39;s CommonJS and ESM builds side by side). <code>encode</code> expects a valid <code>DateTime</code>, which is what <code>is</code> checks and what <code>decode</code> returns.</p>
+<h2 id="performance">Performance</h2>
+<p>A codec compiles its custom format once, the first time it decodes, and recompiles only if luxon&#39;s default locale, numbering system or output calendar change. Build a codec once and reuse it rather than building one per call.</p>
+<p>The rest of the cost is luxon&#39;s. On Node 26, a decode of ISO, SQL or a custom format takes about 1 µs, a decode from a <code>Date</code> 0.2 µs, and an encode 0.05 to 0.4 µs. Three choices cost more:</p>
+<ul>
+<li><strong>A <code>zone</code> given as an IANA name</strong> (<code>&quot;America/New_York&quot;</code>) adds about 2.5 µs to each decode: luxon works out the offset of each instant with <code>Intl</code>. UTC, fixed offsets, <code>setZone</code> and the system zone are fast.</li>
+<li><strong>Writing the name of the system zone</strong> costs about 25 µs each time (<code>includeZone</code>, <code>extendedZone</code>, the <code>z</code> token): luxon asks <code>Intl</code> for the name on every call. A default decode returns DateTimes in the system zone, so decode with <code>zone</code>, or set luxon&#39;s <code>Settings.defaultZone</code> to an IANA name, if you encode zone names.</li>
+<li><strong>Month and weekday names in a locale other than English</strong> go through <code>Intl</code>: about 1 µs more per encode.</li>
+</ul>
+<p><code>npm run bench</code> times decode, encode and <code>is</code>; <code>npm run bench:scaling</code> checks that decode time doesn&#39;t grow faster than the input.</p>
+<h2 id="from-and-to-number">From and To Number</h2>
+<p>Two helpers wrap a codec for dates stored as numbers, such as <code>20240723</code> for <code>yyyyMMdd</code>. For Unix times, use <code>dateTimeFromMillis</code> and <code>dateTimeFromSeconds</code>.</p>
+<h3 id="fromnumbercodec-nameoroptions">fromNumber(codec, nameOrOptions?)</h3>
+<p>Decodes a number: the input must be a number, which is turned into a string and passed to <code>codec</code>. Encoding is <code>codec</code>&#39;s.</p>
+<ul>
+<li><code>name</code> - the codec&#39;s name (a string as the second argument also sets it).</li>
+<li><code>length</code> - the width of the format, such as <code>4</code> for <code>HHmm</code>. Shorter non-negative integers are left-padded with zeros, so <code>903</code> decodes as <code>&quot;0903&quot;</code>.</li>
+</ul>
+<p>The options type is exported as <code>FromNumberOptions</code>.</p>
+<p><code>NaN</code>, <code>Infinity</code> and numbers beyond <code>Number.MAX_SAFE_INTEGER</code> are rejected: the last digits of such a number may already have been rounded.</p>
+<h3 id="tonumbercodec-nameoroptions">toNumber(codec, nameOrOptions?)</h3>
+<p>Encodes to a number: <code>Number(codec.encode(date))</code>. Decoding is <code>codec</code>&#39;s, so wrap with <code>fromNumber</code> too to decode numbers.</p>
+<ul>
+<li><code>name</code> - the codec&#39;s name (a string as the second argument also sets it).</li>
+</ul>
+<p>The options type is exported as <code>ToNumberOptions</code>.</p>
+<pre class="code" data-language="ts"><code><span class="tok-keyword">import</span> <span class="tok-punctuation">{</span> dateTimeFromFormat<span class="tok-punctuation">,</span> fromNumber<span class="tok-punctuation">,</span> toNumber <span class="tok-punctuation">}</span> <span class="tok-keyword">from</span> <span class="tok-string">&quot;io-ts-datetime&quot;</span><span class="tok-punctuation">;</span>
+
+<span class="tok-keyword">const</span> <span class="tok-declaration">codec</span> <span class="tok-punctuation">=</span> <span class="tok-function">dateTimeFromFormat</span><span class="tok-punctuation">(</span><span class="tok-punctuation">{</span> format<span class="tok-punctuation">:</span> <span class="tok-string">&quot;yyyyMMdd&quot;</span> <span class="tok-punctuation">}</span><span class="tok-punctuation">)</span><span class="tok-punctuation">;</span>
+
+<span class="tok-keyword">const</span> <span class="tok-declaration">dateFromNumber</span> <span class="tok-punctuation">=</span> <span class="tok-function">fromNumber</span><span class="tok-punctuation">(</span>codec<span class="tok-punctuation">)</span><span class="tok-punctuation">;</span> <span class="tok-comment">// decodes 20240723, encodes &quot;20240723&quot;</span>
+<span class="tok-keyword">const</span> <span class="tok-declaration">dateToNumber</span> <span class="tok-punctuation">=</span> <span class="tok-function">toNumber</span><span class="tok-punctuation">(</span>codec<span class="tok-punctuation">)</span><span class="tok-punctuation">;</span> <span class="tok-comment">// decodes &quot;20240723&quot;, encodes 20240723</span>
+<span class="tok-keyword">const</span> <span class="tok-declaration">dateFromAndToNumber</span> <span class="tok-punctuation">=</span> <span class="tok-function">toNumber</span><span class="tok-punctuation">(</span>dateFromNumber<span class="tok-punctuation">)</span><span class="tok-punctuation">;</span> <span class="tok-comment">// decodes and encodes 20240723</span>
+
+<span class="tok-comment">// 09:03 encodes as 903; length pads it back to &quot;0903&quot; to decode</span>
+<span class="tok-keyword">const</span> <span class="tok-declaration">time</span> <span class="tok-punctuation">=</span> <span class="tok-function">toNumber</span><span class="tok-punctuation">(</span>
+  <span class="tok-function">fromNumber</span><span class="tok-punctuation">(</span><span class="tok-function">dateTimeFromFormat</span><span class="tok-punctuation">(</span><span class="tok-punctuation">{</span> format<span class="tok-punctuation">:</span> <span class="tok-string">&quot;HHmm&quot;</span> <span class="tok-punctuation">}</span><span class="tok-punctuation">)</span><span class="tok-punctuation">,</span> <span class="tok-punctuation">{</span> length<span class="tok-punctuation">:</span> <span class="tok-number">4</span> <span class="tok-punctuation">}</span><span class="tok-punctuation">)</span><span class="tok-punctuation">,</span>
+<span class="tok-punctuation">)</span><span class="tok-punctuation">;</span></code></pre>
+<h3 id="limits-1">Limits</h3>
+<ul>
+<li>The format must produce digits only; anything else encodes as <code>NaN</code>.</li>
+<li>A number holds 15 digits exactly (16 below 9007199254740991). <code>yyyyMMddHHmmss</code> (14) fits; <code>yyyyMMddHHmmssSSS</code> (17) does not, and <code>fromNumber</code> rejects it rather than decode a date a millisecond off.</li>
+<li>Leading zeros are lost in the number. Formats that can start with <code>0</code> (<code>HHmm</code>, <code>MMdd</code>, <code>ddMMyyyy</code>) need <code>fromNumber</code>&#39;s <code>length</code>.</li>
+</ul>
+<h1 id="documentation">Documentation</h1>
+<ul>
+<li><a href="https://velocityzen.github.io/io-ts-datetime/">API reference</a>, generated
+from the source with <code>npm run docs</code> by
+<a href="https://github.com/velocityzen/fp-ts-docs">fp-ts-docs</a>, with an example for
+each codec</li>
+<li><a href="https://github.com/velocityzen/io-ts-datetime/blob/main/UPGRADING.md">Upgrading from 1.x to 2.0</a></li>
+<li><a href="https://github.com/velocityzen/io-ts-datetime/blob/main/CHANGELOG.md">CHANGELOG</a></li>
+<li><a href="https://moment.github.io/luxon">luxon&#39;s documentation</a>, for formats, zones
+and locales</li>
+</ul>
+<h1 id="license">License</h1>
+<p><a href="https://github.com/velocityzen/io-ts-datetime/blob/HEAD/LICENSE">MIT</a></p></div></main>
+<aside class="toc"></aside>
+</div>
+<div class="search" hidden><div class="search-backdrop"></div><div class="search-panel" role="dialog" aria-modal="true" aria-label="Search">
+<input class="search-input" type="search" placeholder="Search the API" autocomplete="off" spellcheck="false" aria-label="Search the API">
+<ul class="search-results" role="listbox"></ul>
+<div class="search-help"><kbd>↑</kbd><kbd>↓</kbd> to move, <kbd>Enter</kbd> to open, <kbd>Esc</kbd> to close</div>
+</div></div>
+<footer class="footer">Generated by <a href="https://github.com/velocityzen/fp-ts-docs">fp-ts-docs</a></footer>
+</body>
+</html>
