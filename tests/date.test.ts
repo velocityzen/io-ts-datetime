@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { decode } from "../lib/helpers";
+import { decode } from "./helpers";
 import { DateTime, dateTimeFromDate } from "../lib";
 
 describe("dateTimeFromDate", () => {

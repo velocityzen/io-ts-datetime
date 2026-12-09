@@ -1,7 +1,7 @@
 import { isLeft } from "fp-ts/Either";
 import { PathReporter } from "io-ts/PathReporter";
 import { describe, expect, test } from "vitest";
-import { decode } from "../lib/helpers";
+import { decode } from "./helpers";
 import { DateTime, dateTimeFromFormat, fromNumber, toNumber } from "../lib";
 
 describe("number", () => {

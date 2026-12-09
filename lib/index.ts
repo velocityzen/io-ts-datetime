@@ -1,3 +1,3 @@
 export { DateTime } from "luxon";
-export * from "./datetime";
-export * from "./number";
+export * from "./datetime.js";
+export * from "./number.js";

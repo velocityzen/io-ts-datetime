@@ -2,12 +2,13 @@
 // `npm run build` first (`npm run bench` does both). Each row is the median
 // of 7 runs, each timing enough calls to take about 50 ms, after a warm-up.
 // Compare rows within one run: absolute numbers depend on the machine.
-import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const { DateTime } = require("luxon");
-const lib = require("../build/cjs/index.js");
-const { dateTimeFromFormat, dateTimeFromDate, fromNumber, toNumber } = lib;
+import { DateTime } from "luxon";
+import {
+  dateTimeFromDate,
+  dateTimeFromFormat,
+  fromNumber,
+  toNumber,
+} from "io-ts-datetime";
 
 const RUNS = 7;
 const TARGET_MS = 50;

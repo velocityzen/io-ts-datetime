@@ -1,6 +1,6 @@
-import { flow, pipe } from "fp-ts/function";
+import { flow, pipe } from "fp-ts/lib/function.js";
 import * as t from "io-ts";
-import * as E from "fp-ts/Either";
+import * as E from "fp-ts/lib/Either.js";
 
 export interface FromNumberOptions {
   /** The codec's name. Defaults to `"<codec name> from Number"`. */
