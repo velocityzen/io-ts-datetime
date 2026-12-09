@@ -84,7 +84,7 @@ The option types are exported: `DecodeOptions`, `EncodeOptions` (the union of `I
 
 ## dateTimeFromDate(decodeOptions?, encodeOptions?)
 
-Returns a codec that decodes a `DateTime` from a `Date` instance and encodes it to a string.
+Returns a codec that decodes a `DateTime` from a `Date` and encodes it to a string. A `Date` from another realm (a `vm` context, an iframe, jsdom) is accepted too.
 
 ### decodeOptions
 

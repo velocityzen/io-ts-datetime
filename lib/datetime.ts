@@ -95,11 +95,30 @@ export function dateTimeFromDate(
     `DateTime from Date to ${encodeFormat}`,
     isValidDateTime,
     (u, c) =>
-      u instanceof Date
+      isDate(u)
         ? decode(u, u, c)
         : failure(u, c, "Input is not an instance of Date"),
     encode,
   );
+}
+
+/**
+ * A Date from any realm: `instanceof Date` is false for one made in a vm
+ * context, an iframe or jsdom, which luxon's fromJSDate accepts.
+ * `Date.prototype.getTime` throws on anything that has no Date's time value,
+ * so an object that only looks like a Date is still rejected.
+ */
+function isDate(u: unknown): u is Date {
+  if (u instanceof Date) {
+    return true;
+  }
+
+  try {
+    Date.prototype.getTime.call(u);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
