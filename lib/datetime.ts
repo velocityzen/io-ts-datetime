@@ -11,37 +11,52 @@ import {
   ToISOTimeOptions,
 } from "luxon";
 
+/**
+ * Options for decoding a string: the format, and the options luxon's parsers
+ * take (`zone`, `setZone`, `locale`, `outputCalendar`, `numberingSystem`).
+ */
 export interface DecodeOptions extends DateTimeOptions {
-  format: string;
+  /**
+   * "ISO" (the default), "SQL", or a luxon format string such as "yyyyMMdd".
+   * The names are matched case-insensitively.
+   */
+  format?: string;
 }
 
 export type DateTimeCodec = Type<DateTime<true>, string>;
 
-type ISOFormat = "ISO" | "Basic" | "basic" | "Extended" | "extended";
+/** The ISO encode formats; "ISO" is "Extended". */
+export type ISOFormat = "ISO" | "Basic" | "basic" | "Extended" | "extended";
 
-type ISOEncodeOptions = Omit<ToISOTimeOptions, "format"> & {
+/** Encode with `DateTime#toISO` and its options. */
+export interface ISOEncodeOptions extends Omit<ToISOTimeOptions, "format"> {
   format: ISOFormat;
-};
-
-interface SQLEncodeOptions extends ToSQLOptions {
-  format: "SQL";
 }
 
+/** Encode with `DateTime#toSQL` and its options. */
+export interface SQLEncodeOptions extends ToSQLOptions {
+  format: "SQL" | "sql";
+}
+
+/** Encode with `DateTime#toFormat`, a luxon format string and locale options. */
 export interface FormatEncodeOptions extends LocaleOptions {
   format: string;
 }
 
+/** Encode with `DateTime#toISODate`: the date only, such as "2024-01-05". */
 export interface ISODateEncoderOptions {
   format: "ISODate";
 }
 
+export type EncodeOptions =
+  | ISODateEncoderOptions
+  | ISOEncodeOptions
+  | SQLEncodeOptions
+  | FormatEncodeOptions;
+
 export function dateTimeFromFormat(
   decodeOptions?: DecodeOptions,
-  encodeOptions?:
-    | ISODateEncoderOptions
-    | ISOEncodeOptions
-    | SQLEncodeOptions
-    | FormatEncodeOptions,
+  encodeOptions?: EncodeOptions,
 ): DateTimeCodec {
   // decode
   const decodeFormat = decodeOptions?.format ?? "ISO";
@@ -68,11 +83,7 @@ export function dateTimeFromFormat(
 
 export function dateTimeFromDate(
   decodeOptions?: Pick<DateTimeOptions, "zone">,
-  encodeOptions?:
-    | ISODateEncoderOptions
-    | ISOEncodeOptions
-    | SQLEncodeOptions
-    | FormatEncodeOptions,
+  encodeOptions?: EncodeOptions,
 ): DateTimeCodec {
   // encode
   const encodeFormat = encodeOptions?.format ?? "ISO";
@@ -162,11 +173,7 @@ function getDecode(
 
 function getEncode(
   format: string,
-  encodeOptions?:
-    | ISODateEncoderOptions
-    | ISOEncodeOptions
-    | SQLEncodeOptions
-    | FormatEncodeOptions,
+  encodeOptions?: EncodeOptions,
 ): (date: DateTime<true>) => string {
   const lowerCaseFormat = format.toLowerCase();
   switch (lowerCaseFormat) {
