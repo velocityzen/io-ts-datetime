@@ -32,9 +32,9 @@
   "author": "Alexey Novikov <v@2dubs.com>",
   "license": "MIT",
   "peerDependencies": {
-    "fp-ts": "^2.13.1",
+    "fp-ts": "^2.16.0",
     "io-ts": "^2.2.20",
-    "luxon": "^3.0.0"
+    "luxon": "^3.5.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

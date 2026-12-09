@@ -7,9 +7,11 @@ io-ts codec types for dates, datetimes using [luxon](https://moment.github.io/lu
 
 # Install
 
-`npm i io-ts-datetime`
+[`luxon`](https://moment.github.io/luxon) (3.5 or later), [`fp-ts`](https://github.com/gcanti/fp-ts) (2.16 or later) and [`io-ts`](https://github.com/gcanti/io-ts) (2.2.20 or later) are peer dependencies:
 
-**Note**. [`luxon`](https://moment.github.io/luxon), [`fp-ts`](https://github.com/gcanti/fp-ts), and [`io-ts`](https://github.com/gcanti/io-ts) are peer dependencies for `io-ts-datetime`
+`npm i io-ts-datetime luxon fp-ts io-ts`
+
+TypeScript users also need [`@types/luxon`](https://www.npmjs.com/package/@types/luxon) 3.3 or later, which types `DateTime<true>` (a `DateTime` known to be valid).
 
 # Usage
 
