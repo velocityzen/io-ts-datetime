@@ -124,7 +124,7 @@ Decoding and encoding are luxon's, and so are these limits:
 - **Unix timestamps.** luxon writes the tokens `X` and `x` (seconds and milliseconds since 1970) but doesn't parse them, so a codec decoding with either fails on every input. Read timestamps with luxon's `DateTime.fromSeconds` or `DateTime.fromMillis` instead.
 - **Formats without a year or date.** `MMdd` is read in the current year, so `0229` decodes only in leap years. `HHmm` is read on the current day.
 - **Names in other calendars.** Month and weekday names come from the locale's default calendar. For locales whose calendar isn't Gregorian, such as Thai, set `outputCalendar: "gregory"` so that encode writes Gregorian names. luxon 3.7 can't read back the Japanese and Persian month names it writes, or fullwide digits (`２０２４`): such input fails to decode.
-- **The ends of the range.** luxon needs the wall-clock time in range too, so a `Date` on the first or last day of the range JavaScript allows (years -271821 and 275760) may fail to decode, depending on the zone.
+- **The ends of the range.** luxon needs the wall-clock time in range too, so a `Date` on the first or last day of the range JavaScript allows (years -271821 and 275760) may fail to decode, depending on the zone. Input without an offset, such as an ISO date, can fail on the first two days too: luxon guesses its offset from the zone's offset today, which can be a day away from the offset then (Pacific/Kiritimati: `+14:00` now, `-10:29` then).
 
 ## is and encode
 

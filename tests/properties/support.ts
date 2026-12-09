@@ -120,15 +120,19 @@ export function drawAnyDateTime(
         ? SystemZone.instance
         : FixedOffsetZone.instance(tc.draw(offsetMinutes, `${label}: offset`));
 
-  // a day inside the range, so the wall clock is in it in any zone too
+  // three days inside the range: the wall clock is in it in any zone, and
+  // so is luxon's first guess when it reads that wall clock back, which
+  // starts from the zone's offset today (Pacific/Kiritimati: +14:00 now,
+  // -10:29 then); the README's ends of the range
+  const margin = 3 * day;
   const min =
     range.minYear === undefined
-      ? -8.64e15 + day
-      : edgeOfYear(range.minYear, "start") + day;
+      ? -8.64e15 + margin
+      : edgeOfYear(range.minYear, "start") + margin;
   const max =
     range.maxYear === undefined
-      ? 8.64e15 - day
-      : edgeOfYear(range.maxYear, "end") - day;
+      ? 8.64e15 - margin
+      : edgeOfYear(range.maxYear, "end") - margin;
   const millis = tc.draw(
     gs.oneOf(
       gs.integers({ minValue: min, maxValue: max }),

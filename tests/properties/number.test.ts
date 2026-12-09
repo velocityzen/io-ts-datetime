@@ -69,6 +69,7 @@ describe("toNumber(fromNumber(codec, { length }))", () => {
 });
 
 describe("fromNumber", () => {
+  // small non-negative integers, any integer, any float, and the edges
   const numbers = gs.oneOf(
     gs.integers({ minValue: 0, maxValue: 99_999_999 }),
     gs.integers(),
@@ -78,6 +79,7 @@ describe("fromNumber", () => {
       0,
       -0,
       903,
+      -903,
       Number.MAX_SAFE_INTEGER,
       Number.MAX_SAFE_INTEGER + 1,
       -Number.MAX_SAFE_INTEGER,
@@ -91,15 +93,21 @@ describe("fromNumber", () => {
   );
 
   test("decodes a number as its codec decodes the number's digits, left-padded to length", () => {
-    const seen = reach<"Right" | "Left" | "refused">();
+    const seen = reach<
+      "Right" | "Left" | "refused" | "negative, shorter than length"
+    >();
     hegel.test((tc) => {
+      // mostly a format that writes digits only, as the README requires;
+      // any format the rest of the time
       const format = tc.draw(
-        gs.oneOf(
-          gs.sampledFrom(numberFormats.map(([format]) => format)),
-          formatStrings,
-        ),
-        "format",
-      );
+        gs.weightedBooleans(2 / 3),
+        "a format that fits a number",
+      )
+        ? tc.draw(
+            gs.sampledFrom(numberFormats.map(([format]) => format)),
+            "format",
+          )
+        : tc.draw(formatStrings, "format");
       const inner = dateTimeFromFormat({ format, zone: "utc" });
       const length =
         tc.draw(
@@ -112,10 +120,34 @@ describe("fromNumber", () => {
           "length",
         ) ?? undefined;
       const codec = fromNumber(inner, { length });
-      // a number this format writes, or any number
-      const input = tc.draw(gs.booleans(), "written by the format")
-        ? Number(tc.draw(utcInstants, "at").toFormat(format))
-        : tc.draw(numbers, "input");
+      // a number this format writes, any number, or a small negative
+      // integer, which `length` must not pad
+      const kind = tc.draw(
+        gs.sampledFrom([
+          "written by the format",
+          "any number",
+          "a small negative integer",
+        ] as const),
+        "input kind",
+      );
+      const input =
+        kind === "written by the format"
+          ? Number(tc.draw(utcInstants, "at").toFormat(format))
+          : kind === "any number"
+            ? tc.draw(numbers, "input")
+            : tc.draw(
+                gs.integers({ minValue: -99_999, maxValue: -1 }),
+                "input",
+              );
+      if (
+        length !== undefined &&
+        Number.isInteger(input) &&
+        input < 0 &&
+        String(input).length < length
+      ) {
+        // the case that tells padding only non-negative integers apart
+        seen(tc, "negative, shorter than length");
+      }
 
       const result = codec.decode(input);
 
@@ -153,6 +185,6 @@ describe("fromNumber", () => {
         expect(right(result).equals(expected.right)).toBe(true);
       }
     });
-    seen.expect("Right", "Left", "refused");
+    seen.expect("Right", "Left", "refused", "negative, shorter than length");
   });
 });

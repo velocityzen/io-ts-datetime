@@ -9,6 +9,7 @@ import {
   anyRealmDates,
   drawAnyDateTime,
   drawCase,
+  drawDateTime,
   drawFormatName,
   drawLosslessFormat,
   fourDigitYears,
@@ -53,6 +54,15 @@ function drawPlacement(
     : { zone: tc.draw(knownZones, "zone") };
 }
 
+/**
+ * A DateTime's offset in minutes, with -0 read as 0. luxon's system zone
+ * negates `Date#getTimezoneOffset`, so a system zone at UTC (as on CI) has
+ * offset -0, while UTC itself has 0: the same place, which `toBe` tells apart.
+ */
+function offsetOf(dateTime: DateTime): number {
+  return dateTime.offset + 0;
+}
+
 function expectSamePlace(
   decoded: DateTime<true>,
   at: DateTime<true>,
@@ -62,7 +72,7 @@ function expectSamePlace(
   if ("zone" in placement) {
     expect(decoded.zone.equals(Info.normalizeZone(placement.zone))).toBe(true);
   } else {
-    expect(decoded.offset).toBe(at.offset);
+    expect(offsetOf(decoded)).toBe(offsetOf(at));
   }
 }
 
@@ -179,14 +189,15 @@ describe("lossless formats decode back to the same instant", () => {
   test(
     "an offset with seconds is written to the minute, so decode is less than a minute off",
     property((tc) => {
-      const at = drawAnyDateTime(tc, { maxYear: 1900 }, "lmt");
+      // only IANA zones had local mean time, and most of them before 1900
+      const at = drawDateTime(tc, { maxYear: 1900 }, "lmt");
       tc.assume(!hasWholeMinuteOffset(at));
       const codec = dateTimeFromFormat({ setZone: true });
 
       const decoded = right(codec.decode(codec.encode(at)));
 
       expect(Math.abs(decoded.toMillis() - at.toMillis())).toBeLessThan(60_000);
-      expect(decoded.offset).toBe(Math.trunc(at.offset));
+      expect(offsetOf(decoded)).toBe(Math.trunc(offsetOf(at)) + 0);
     }),
   );
 });
@@ -198,7 +209,14 @@ describe("every codec decodes what it encodes", () => {
       const format = drawFormatName(tc);
       const at = drawAnyDateTime(
         tc,
-        format.toLowerCase() === "sql" ? sqlYears : {},
+        format.toLowerCase() === "sql"
+          ? sqlYears
+          : format.toLowerCase() === "isodate"
+            ? // a date decodes at midnight in the system zone (setZone, and
+              // no offset to set), which on luxon's first or last day can be
+              // out of range: the README's ends of the range
+              { minYear: -271820, maxYear: 275759 }
+            : {},
       );
       tc.assume(hasWholeMinuteOffset(at));
       const codec = dateTimeFromFormat({ format, setZone: true });
@@ -212,7 +230,7 @@ describe("every codec decodes what it encodes", () => {
         // the same instant and offset; not always the same string, since
         // offset 0 outside UTC writes "+00:00" and decodes into UTC, "Z"
         expect(decoded.toMillis()).toBe(at.toMillis());
-        expect(decoded.offset).toBe(at.offset);
+        expect(offsetOf(decoded)).toBe(offsetOf(at));
       }
     }),
   );
