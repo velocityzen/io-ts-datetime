@@ -22,6 +22,7 @@ import {
   drawLosslessFormat,
   fourDigitYears,
   hasWholeMinuteOffset,
+  invalidWeekSettings,
   luxonKeepsWallClock,
   luxonResult,
   reach,
@@ -417,6 +418,11 @@ describe("dateTimeFromDate", () => {
     hegel.test((tc) => {
       const date = tc.draw(anyRealmDates(), "date");
       const options = drawInstantDecodeOptions(tc);
+      // the one option luxon's fromJSDate throws on, more often than the
+      // shared options draw it
+      if (tc.draw(gs.weightedBooleans(0.2), "invalid weekSettings, again")) {
+        options.weekSettings = invalidWeekSettings;
+      }
 
       const result = dateTimeFromDate(options).decode(date);
       const expected = luxonResult(() => DateTime.fromJSDate(date, options));

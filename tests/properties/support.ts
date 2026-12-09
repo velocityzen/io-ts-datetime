@@ -230,15 +230,19 @@ export const rejectedZones = gs.sampledFrom([
   "",
   "Mars/Olympus",
   "America/New York",
-  "UTC+25",
-  "+05:30",
   "utc+5:30x",
 ]);
 
 /**
+ * Zone names that look wrong but that luxon accepts: a 25-hour offset, and an
+ * ISO offset, which `Intl` reads as a zone where it supports offset zones.
+ */
+const oddZones = gs.sampledFrom(["UTC+25", "+05:30"]);
+
+/**
  * Zones a caller can pass: IANA names and `Zone` instances, the names luxon
- * gives UTC, fixed offsets (`UTC+5:30`), the system zone, and names luxon
- * rejects.
+ * gives UTC, fixed offsets (`UTC+5:30`), the system zone, names luxon
+ * rejects, and names that look wrong but that luxon accepts.
  */
 export const zones: gs.PrintableGenerator<string | Zone> = gs.oneOf<
   string | Zone
@@ -251,6 +255,7 @@ export const zones: gs.PrintableGenerator<string | Zone> = gs.oneOf<
   gs.temporal.zones().map((name) => IANAZone.create(name)),
   gs.just(SystemZone.instance),
   rejectedZones,
+  oddZones,
 );
 
 const knownLocales = [
