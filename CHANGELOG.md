@@ -21,6 +21,7 @@ This release has breaking changes, listed first.
 
 ### Fixed
 
+- A codec whose decode format is `"Basic"`, `"Extended"` or `"ISODate"` (in any case) decodes ISO. It used to read the name as a luxon format, so it couldn't decode anything, its own output included.
 - `decode` returns `Left` instead of throwing when luxon's `Settings.throwOnInvalid` is on.
 - `is` accepts a valid `DateTime` from another copy of luxon, such as a duplicate install or luxon's CommonJS and ESM builds side by side.
 - `DecodeOptions.format` is optional, so `dateTimeFromFormat({ zone: "utc" })` compiles and decodes ISO.

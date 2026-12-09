@@ -18,6 +18,7 @@ import {
 export interface DecodeOptions extends DateTimeOptions {
   /**
    * "ISO" (the default), "SQL", or a luxon format string such as "yyyyMMdd".
+   * "Basic", "Extended" and "ISODate" decode as "ISO", which reads them all.
    * The names are matched case-insensitively.
    */
   format?: string;
@@ -148,7 +149,12 @@ function getDecode(
   decodeOptions?: DecodeOptions,
 ): (date: string) => DateTimeMaybeValid {
   switch (format.toLowerCase()) {
+    // the encode-only names too: a codec encodes with its decode format by
+    // default, and fromISO reads basic, extended and date-only ISO
     case "iso":
+    case "basic":
+    case "extended":
+    case "isodate":
       return (s) => DateTime.fromISO(s, decodeOptions);
 
     case "sql":

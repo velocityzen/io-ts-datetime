@@ -85,6 +85,30 @@ describe("dateTimeFromFormat", () => {
       expect(right(codec.decode(iso)).equals(instant)).toBe(true);
     });
 
+    test.each([
+      ["Basic", "20240105T090304.005+05:30"],
+      ["basic", "20240105T090304.005+05:30"],
+      ["Extended", iso],
+      ["EXTENDED", iso],
+    ])("format %s parses ISO, and decodes what it encodes", (format, input) => {
+      const codec = dateTimeFromFormat({ format, setZone: true });
+
+      expect(right(codec.decode(input)).equals(instant)).toBe(true);
+      expect(codec.encode(instant)).toBe(input);
+    });
+
+    test.each(["ISODate", "isodate"])(
+      "format %s parses ISO, and decodes the date it encodes",
+      (format) => {
+        const codec = dateTimeFromFormat({ format, zone: "utc" });
+
+        expect(codec.encode(instant)).toBe("2024-01-05");
+        expect(right(codec.decode("2024-01-05")).toISO()).toBe(
+          "2024-01-05T00:00:00.000Z",
+        );
+      },
+    );
+
     test.each(["SQL", "sql", "Sql"])("format %s parses SQL", (format) => {
       const codec = dateTimeFromFormat({ format, setZone: true });
 

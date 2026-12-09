@@ -52,7 +52,7 @@ Without `decodeOptions.format` it decodes ISO 8601. Without `encodeOptions` it e
 
 ### decodeOptions
 
-- `format` - `"ISO"`, `"SQL"` or a custom format such as `"yyyyMMdd"`; see luxon's [table of tokens](https://moment.github.io/luxon/#/parsing?id=table-of-tokens). Default `"ISO"`.
+- `format` - `"ISO"`, `"SQL"` or a custom format such as `"yyyyMMdd"`; see luxon's [table of tokens](https://moment.github.io/luxon/#/parsing?id=table-of-tokens). Default `"ISO"`. The encode-only names `"Basic"`, `"Extended"` and `"ISODate"` decode as `"ISO"`, which reads them all, so `dateTimeFromFormat({ format: "Basic" })` decodes what it encodes.
 - `zone` - string or `Zone` (default: luxon's default zone, the system zone unless changed). Input without an offset is read in this zone, and the result is converted to it. See [Zones](#zones).
 - `setZone` - boolean (default `false`). Keep the fixed offset given in the input, if it has one, instead of converting.
 - `locale` - string (default: luxon's default locale, the system's unless changed). The locale of the resulting `DateTime`, also used to parse custom formats with month or weekday names.
