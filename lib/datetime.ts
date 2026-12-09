@@ -4,6 +4,7 @@ import { Type, string, success, failure, Context } from "io-ts";
 
 import {
   DateTime,
+  DateTimeMaybeValid,
   DateTimeOptions,
   LocaleOptions,
   ToSQLOptions,
@@ -15,7 +16,7 @@ export interface DecodeOptions extends DateTimeOptions {
   format: string;
 }
 
-export type DateTimeCodec = Type<DateTime<true>, string, unknown>;
+export type DateTimeCodec = Type<DateTime<true>, string>;
 
 type ISOFormat = "ISO" | ToISOFormat;
 
@@ -37,26 +38,6 @@ export interface ISODateEncoderOptions {
 
 export function dateTimeFromFormat(
   decodeOptions?: DecodeOptions,
-  encodeOptions?: ISOEncodeOptions,
-): DateTimeCodec;
-
-export function dateTimeFromFormat(
-  decodeOptions?: DecodeOptions,
-  encodeOptions?: SQLEncodeOptions,
-): DateTimeCodec;
-
-export function dateTimeFromFormat(
-  decodeOptions?: DecodeOptions,
-  encodeOptions?: FormatEncodeOptions,
-): DateTimeCodec;
-
-export function dateTimeFromFormat(
-  decodeOptions?: DecodeOptions,
-  encodeOptions?: ISODateEncoderOptions,
-): DateTimeCodec;
-
-export function dateTimeFromFormat(
-  decodeOptions?: DecodeOptions,
   encodeOptions?:
     | ISODateEncoderOptions
     | ISOEncodeOptions
@@ -73,7 +54,7 @@ export function dateTimeFromFormat(
 
   return new Type(
     `DateTime from ${decodeFormat} to ${encodeFormat}`,
-    (u): u is DateTime<true> => u instanceof DateTime && u.isValid,
+    (u): u is DateTime<true> => u instanceof DateTime && u.isValid === true,
     (u, c) =>
       pipe(
         string.validate(u, c),
@@ -98,7 +79,7 @@ export function dateTimeFromDate(
 
   return new Type(
     `DateTime from Date to ${encodeFormat}`,
-    (u): u is DateTime<true> => u instanceof DateTime && u.isValid,
+    (u): u is DateTime<true> => u instanceof DateTime && u.isValid === true,
     (u, c) =>
       pipe(
         isDate(u, c),
@@ -118,10 +99,11 @@ function isDate(u: unknown, c: Context) {
 }
 
 function isValid(u: unknown, c: Context, decodeFormat: string) {
-  return (date: DateTime) =>
+  return (date: DateTimeMaybeValid) =>
     date.isValid
       ? success<DateTime<true>>(date)
-      : failure<DateTime<true>>( //failure generic here is a success type
+      : // failure's type argument is the success type
+        failure<DateTime<true>>(
           u,
           c,
           date.invalidExplanation ?? `Failed to decode from ${decodeFormat}`,
@@ -130,7 +112,7 @@ function isValid(u: unknown, c: Context, decodeFormat: string) {
 function getDecode(
   format: string,
   decodeOptions?: DecodeOptions,
-): (date: string) => DateTime {
+): (date: string) => DateTimeMaybeValid {
   switch (format.toLowerCase()) {
     case "iso":
       return (s) => DateTime.fromISO(s, decodeOptions);

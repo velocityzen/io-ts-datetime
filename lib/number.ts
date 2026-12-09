@@ -3,7 +3,7 @@ import * as t from "io-ts";
 import * as E from "fp-ts/Either";
 
 export function fromNumber<A>(
-  { name: codecName, is, encode, validate }: t.Type<A, string, unknown>,
+  { name: codecName, is, encode, validate }: t.Type<A, string>,
   name?: string,
 ) {
   return new t.Type(
