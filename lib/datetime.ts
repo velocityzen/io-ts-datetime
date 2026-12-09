@@ -1,71 +1,69 @@
-import { pipe } from "fp-ts/function";
-import * as E from "fp-ts/Either";
-import { Type, string, success, failure, Context } from "io-ts";
+import { Type, success, failure, Context, Validation } from "io-ts";
 
 import {
   DateTime,
+  DateTimeMaybeValid,
   DateTimeOptions,
   LocaleOptions,
+  Settings,
+  TokenParser,
   ToSQLOptions,
-  ToISOFormat,
   ToISOTimeOptions,
 } from "luxon";
 
+/**
+ * Options for decoding a string: the format, and the options luxon's parsers
+ * take (`zone`, `setZone`, `locale`, `outputCalendar`, `numberingSystem`).
+ */
 export interface DecodeOptions extends DateTimeOptions {
-  format: string;
+  /**
+   * "ISO" (the default), "SQL", or a luxon format string such as "yyyyMMdd".
+   * The names are matched case-insensitively.
+   */
+  format?: string;
 }
 
-export type DateTimeCodec = Type<DateTime<true>, string, unknown>;
+export type DateTimeCodec = Type<DateTime<true>, string>;
 
-type ISOFormat = "ISO" | ToISOFormat;
+/** The ISO encode formats; "ISO" is "Extended". */
+export type ISOFormat = "ISO" | "Basic" | "basic" | "Extended" | "extended";
 
-type ISOEncodeOptions = ToISOTimeOptions & {
+/** Encode with `DateTime#toISO` and its options. */
+export interface ISOEncodeOptions extends Omit<ToISOTimeOptions, "format"> {
   format: ISOFormat;
-};
-
-interface SQLEncodeOptions extends ToSQLOptions {
-  format: "SQL";
 }
 
+/** Encode with `DateTime#toSQL` and its options. */
+export interface SQLEncodeOptions extends ToSQLOptions {
+  format: "SQL" | "sql";
+}
+
+/** Encode with `DateTime#toFormat`, a luxon format string and locale options. */
 export interface FormatEncodeOptions extends LocaleOptions {
   format: string;
 }
 
+/** Encode with `DateTime#toISODate`: the date only, such as "2024-01-05". */
 export interface ISODateEncoderOptions {
   format: "ISODate";
 }
 
-export function dateTimeFromFormat(
-  decodeOptions?: DecodeOptions,
-  encodeOptions?: ISOEncodeOptions,
-): DateTimeCodec;
+export type EncodeOptions =
+  | ISODateEncoderOptions
+  | ISOEncodeOptions
+  | SQLEncodeOptions
+  | FormatEncodeOptions;
 
 export function dateTimeFromFormat(
   decodeOptions?: DecodeOptions,
-  encodeOptions?: SQLEncodeOptions,
-): DateTimeCodec;
-
-export function dateTimeFromFormat(
-  decodeOptions?: DecodeOptions,
-  encodeOptions?: FormatEncodeOptions,
-): DateTimeCodec;
-
-export function dateTimeFromFormat(
-  decodeOptions?: DecodeOptions,
-  encodeOptions?: ISODateEncoderOptions,
-): DateTimeCodec;
-
-export function dateTimeFromFormat(
-  decodeOptions?: DecodeOptions,
-  encodeOptions?:
-    | ISODateEncoderOptions
-    | ISOEncodeOptions
-    | SQLEncodeOptions
-    | FormatEncodeOptions,
+  encodeOptions?: EncodeOptions,
 ): DateTimeCodec {
   // decode
   const decodeFormat = decodeOptions?.format ?? "ISO";
-  const decode = getDecode(decodeFormat, decodeOptions);
+  const decode = parseWith(
+    getDecode(decodeFormat, decodeOptions),
+    decodeFormat,
+  );
 
   // encode
   const encodeFormat = encodeOptions?.format ?? decodeFormat;
@@ -73,64 +71,82 @@ export function dateTimeFromFormat(
 
   return new Type(
     `DateTime from ${decodeFormat} to ${encodeFormat}`,
-    (u): u is DateTime<true> => u instanceof DateTime && u.isValid,
-    (u, c) =>
-      pipe(
-        string.validate(u, c),
-        E.map(decode),
-        E.flatMap(isValid(u, c, decodeFormat)),
-      ),
+    isValidDateTime,
+    // the same as string.validate, then decode, without a closure per call
+    (u, c) => (typeof u === "string" ? decode(u, u, c) : failure(u, c)),
     encode,
   );
 }
 
 export function dateTimeFromDate(
   decodeOptions?: Pick<DateTimeOptions, "zone">,
-  encodeOptions?:
-    | ISODateEncoderOptions
-    | ISOEncodeOptions
-    | SQLEncodeOptions
-    | FormatEncodeOptions,
+  encodeOptions?: EncodeOptions,
 ): DateTimeCodec {
   // encode
   const encodeFormat = encodeOptions?.format ?? "ISO";
   const encode = getEncode(encodeFormat, encodeOptions);
+  const decode = parseWith(
+    (date: Date) => DateTime.fromJSDate(date, decodeOptions),
+    "Date",
+  );
 
   return new Type(
     `DateTime from Date to ${encodeFormat}`,
-    (u): u is DateTime<true> => u instanceof DateTime && u.isValid,
+    isValidDateTime,
     (u, c) =>
-      pipe(
-        isDate(u, c),
-        E.map((date) => DateTime.fromJSDate(date, decodeOptions)),
-        E.flatMap(isValid(u, c, "Date")),
-      ),
+      u instanceof Date
+        ? decode(u, u, c)
+        : failure(u, c, "Input is not an instance of Date"),
     encode,
   );
 }
 
-function isDate(u: unknown, c: Context) {
-  if (u instanceof Date) {
-    return success<Date>(u);
-  }
-
-  return failure<Date>(u, c, "Input is not an instance of Date");
+/**
+ * A valid luxon DateTime. `DateTime.isDateTime` also recognises instances made
+ * by another copy of luxon (a duplicate install, or the CJS and ESM builds side
+ * by side), which `instanceof` rejects.
+ */
+function isValidDateTime(u: unknown): u is DateTime<true> {
+  return DateTime.isDateTime(u) && u.isValid;
 }
 
-function isValid(u: unknown, c: Context, decodeFormat: string) {
-  return (date: DateTime) =>
-    date.isValid
-      ? success<DateTime<true>>(date)
-      : failure<DateTime<true>>( //failure generic here is a success type
+/**
+ * Runs a luxon parser and turns its result into a validation. luxon returns
+ * an invalid DateTime for input it can't parse, or throws when
+ * `Settings.throwOnInvalid` is on; both become a failure, never an exception.
+ */
+function parseWith<I>(
+  parse: (input: I) => DateTimeMaybeValid,
+  source: string,
+): (input: I, u: unknown, c: Context) => Validation<DateTime<true>> {
+  return (input, u, c) => {
+    let date: DateTimeMaybeValid;
+    try {
+      date = parse(input);
+    } catch (error) {
+      return failure(
+        u,
+        c,
+        error instanceof Error
+          ? error.message
+          : `Failed to decode from ${source}`,
+      );
+    }
+
+    return date.isValid
+      ? success(date)
+      : failure(
           u,
           c,
-          date.invalidExplanation ?? `Failed to decode from ${decodeFormat}`,
+          date.invalidExplanation ?? `Failed to decode from ${source}`,
         );
+  };
 }
+
 function getDecode(
   format: string,
   decodeOptions?: DecodeOptions,
-): (date: string) => DateTime {
+): (date: string) => DateTimeMaybeValid {
   switch (format.toLowerCase()) {
     case "iso":
       return (s) => DateTime.fromISO(s, decodeOptions);
@@ -139,36 +155,96 @@ function getDecode(
       return (s) => DateTime.fromSQL(s, decodeOptions);
 
     default:
-      return (s) => DateTime.fromFormat(s, format, decodeOptions);
+      return formatParser(format, decodeOptions);
   }
+}
+
+/**
+ * Parses with a luxon format compiled once (`DateTime.buildFormatParser`)
+ * instead of on every call, as `DateTime.fromFormat` does.
+ *
+ * A parser is tied to the locale it was built for, and luxon fills a missing
+ * locale, numbering system and output calendar from `Settings`. The parser is
+ * built on first use and rebuilt if those defaults change, so it always
+ * matches what `fromFormat` would have used.
+ */
+function formatParser(
+  format: string,
+  options?: DecodeOptions,
+): (date: string) => DateTimeMaybeValid {
+  let parser: TokenParser | undefined;
+  let locale: string | undefined;
+  let numberingSystem: string | undefined;
+  let outputCalendar: string | undefined;
+
+  return (s) => {
+    if (
+      parser === undefined ||
+      locale !== Settings.defaultLocale ||
+      numberingSystem !== Settings.defaultNumberingSystem ||
+      outputCalendar !== Settings.defaultOutputCalendar
+    ) {
+      parser = DateTime.buildFormatParser(format, options);
+      locale = Settings.defaultLocale;
+      numberingSystem = Settings.defaultNumberingSystem;
+      outputCalendar = Settings.defaultOutputCalendar;
+    }
+
+    return DateTime.fromFormatParser(s, parser, options);
+  };
+}
+
+/**
+ * Writes what `toSQL(options)` writes, about three times faster. luxon's
+ * toSQL formats the time through its token formatter; toISODate and
+ * toISOTime write the same characters directly: the date, `HH:mm:ss.SSS`
+ * (always 12 characters), and the offset luxon would write, `Z` included.
+ */
+function sqlEncoder({
+  includeOffset = true,
+  includeZone = false,
+  includeOffsetSpace = true,
+}: ToSQLOptions = {}): (date: DateTime<true>) => string {
+  const space = includeOffsetSpace ? " " : "";
+
+  if (includeZone) {
+    return (date) =>
+      `${date.toISODate()} ${date.toISOTime({ includeOffset: false })}${space}${date.zoneName}`;
+  }
+
+  if (!includeOffset) {
+    return (date) =>
+      `${date.toISODate()} ${date.toISOTime({ includeOffset: false })}`;
+  }
+
+  return (date) => {
+    const time = date.toISOTime();
+    return `${date.toISODate()} ${time.slice(0, 12)}${space}${time.slice(12)}`;
+  };
 }
 
 function getEncode(
   format: string,
-  encodeOptions?:
-    | ISODateEncoderOptions
-    | ISOEncodeOptions
-    | SQLEncodeOptions
-    | FormatEncodeOptions,
+  encodeOptions?: EncodeOptions,
 ): (date: DateTime<true>) => string {
-  switch (format.toLowerCase()) {
+  const lowerCaseFormat = format.toLowerCase();
+  switch (lowerCaseFormat) {
     case "isodate":
       return (date) => date.toISODate();
 
     case "iso":
-      // eslint-disable-next-line no-case-declarations
-      const options: ISOEncodeOptions = {
+    case "basic":
+    case "extended": {
+      // luxon only knows the lowercase names, and "ISO" is "extended"
+      const options: ToISOTimeOptions = {
         ...encodeOptions,
-        format: "extended",
+        format: lowerCaseFormat === "basic" ? "basic" : "extended",
       };
       return (date) => date.toISO(options);
-
-    case "basic":
-    case "extended":
-      return (date) => date.toISO(encodeOptions as ISOEncodeOptions);
+    }
 
     case "sql":
-      return (date) => date.toSQL(encodeOptions as SQLEncodeOptions);
+      return sqlEncoder(encodeOptions as SQLEncodeOptions | undefined);
 
     default:
       return (date) =>
