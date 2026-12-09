@@ -78,6 +78,10 @@ const isoDateString = SQLCodec.encode(dateTime);
 // "2023-03-14"
 ```
 
+## is and encode
+
+Every codec's `is` accepts any valid luxon `DateTime`, including one created by another copy of luxon (a duplicate install, or luxon's CommonJS and ESM builds side by side). `encode` expects a valid `DateTime`, which is what `is` checks and what `decode` returns.
+
 ## From and To Number
 
 There are two extra helper codecs for the cases when date has to be a number.

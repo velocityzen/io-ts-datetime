@@ -56,7 +56,7 @@ export function dateTimeFromFormat(
 
   return new Type(
     `DateTime from ${decodeFormat} to ${encodeFormat}`,
-    (u): u is DateTime<true> => u instanceof DateTime && u.isValid === true,
+    isValidDateTime,
     (u, c) =>
       pipe(
         string.validate(u, c),
@@ -84,7 +84,7 @@ export function dateTimeFromDate(
 
   return new Type(
     `DateTime from Date to ${encodeFormat}`,
-    (u): u is DateTime<true> => u instanceof DateTime && u.isValid === true,
+    isValidDateTime,
     (u, c) =>
       pipe(
         isDate(u, c),
@@ -92,6 +92,15 @@ export function dateTimeFromDate(
       ),
     encode,
   );
+}
+
+/**
+ * A valid luxon DateTime. `DateTime.isDateTime` also recognises instances made
+ * by another copy of luxon (a duplicate install, or the CJS and ESM builds side
+ * by side), which `instanceof` rejects.
+ */
+function isValidDateTime(u: unknown): u is DateTime<true> {
+  return DateTime.isDateTime(u) && u.isValid;
 }
 
 function isDate(u: unknown, c: Context) {
