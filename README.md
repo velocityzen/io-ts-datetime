@@ -111,6 +111,17 @@ Input without an offset, such as a custom format with no zone token, is read in 
 
 Each error carries the input as its `value`, so `PathReporter` and other reporters show it.
 
+## Limits
+
+Decoding and encoding are luxon's, and so are these limits:
+
+- **Years.** ISO reads back every year luxon can represent. SQL and custom formats read back years 0 to 9999: outside them luxon writes a sign or more digits than it parses.
+- **Offsets with seconds.** Before standard time, zones ran on local mean time, with offsets such as `-00:16:08` (Africa/Abidjan until 1912). ISO, SQL and the `Z` tokens write the offset to the minute, so such an instant decodes up to a minute off ([luxon#1851](https://github.com/moment/luxon/issues/1851)).
+- **Wall-clock times next to a transition.** A time without an offset is read in `zone` from luxon's guess of the offset. In a zone whose offset has changed since (America/Scoresbysund in 2024), a time within an hour of a past DST transition can be read an hour off, and the result can depend on the current date ([luxon#1863](https://github.com/moment/luxon/issues/1863)). Input with an offset, or `zone: "utc"`, is not affected.
+- **Formats without a year or date.** `MMdd` is read in the current year, so `0229` decodes only in leap years. `HHmm` is read on the current day.
+- **Names in other calendars.** Month and weekday names come from the locale's default calendar. For locales whose calendar isn't Gregorian, such as Thai, set `outputCalendar: "gregory"` so that encode writes Gregorian names. luxon 3.7 can't read back the Japanese and Persian month names it writes, or fullwide digits (`２０２４`): such input fails to decode.
+- **The ends of the range.** luxon needs the wall-clock time in range too, so a `Date` in the first or last day of the range JavaScript allows (years -271821 and 275760) may fail to decode, depending on the zone.
+
 ## is and encode
 
 Every codec's `is` accepts any valid luxon `DateTime`, including one created by another copy of luxon (a duplicate install, or luxon's CommonJS and ESM builds side by side). `encode` expects a valid `DateTime`, which is what `is` checks and what `decode` returns.
