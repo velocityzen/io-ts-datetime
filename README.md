@@ -11,7 +11,7 @@
 
 `npm i io-ts-datetime luxon fp-ts io-ts`
 
-TypeScript users also need [`@types/luxon`](https://www.npmjs.com/package/@types/luxon) 3.3 or later, which types `DateTime<true>` (a `DateTime` known to be valid).
+TypeScript users also need [`@types/luxon`](https://www.npmjs.com/package/@types/luxon) 3.3.6 or later, the first release that types `DateTime<true>` (a `DateTime` known to be valid).
 
 The package ships CommonJS and ES modules with type declarations, and needs Node 22 or later. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
@@ -55,7 +55,7 @@ Without `decodeOptions.format` it decodes ISO 8601. Without `encodeOptions` it e
 - `format` - `"ISO"`, `"SQL"` or a custom format such as `"yyyyMMdd"`; see luxon's [table of tokens](https://moment.github.io/luxon/#/parsing?id=table-of-tokens). Default `"ISO"`.
 - `zone` - string or `Zone` (default: luxon's default zone, the system zone unless changed). Input without an offset is read in this zone, and the result is converted to it. See [Zones](#zones).
 - `setZone` - boolean (default `false`). Keep the fixed offset given in the input, if it has one, instead of converting.
-- `locale` - string (default: the system's locale). The locale of the resulting `DateTime`, also used to parse custom formats with month or weekday names.
+- `locale` - string (default: luxon's default locale, the system's unless changed). The locale of the resulting `DateTime`, also used to parse custom formats with month or weekday names.
 - `outputCalendar` - string. The output calendar of the resulting `DateTime`.
 - `numberingSystem` - string. The numbering system of the resulting `DateTime`, also used to parse digits in custom formats.
 
@@ -72,7 +72,8 @@ Format names are matched case-insensitively, so `"iso"` and `"sql"` work too. Th
   - `suppressSeconds` - boolean (default `false`). Leave out the seconds if they are 0.
   - `suppressMilliseconds` - boolean (default `false`). Leave out the milliseconds if they are 0.
   - `includeOffset` - boolean (default `true`). Include the offset, such as `Z` or `-04:00`.
-  - `extendedZone` - boolean (default `false`). Add the time zone format extension.
+  - `extendedZone` - boolean (default `false`). Add the zone name in brackets, as in `2024-01-05T09:03:04.005-05:00[America/New_York]`.
+  - `precision` - `"year"`, `"month"`, `"day"`, `"hour"`, `"minute"`, `"second"` or `"millisecond"` (default `"millisecond"`; luxon 3.7 or later). The smallest unit written: `"minute"` gives `2024-01-05T09:03-05:00`. With `"year"`, `"month"` or `"day"`, also set `includeOffset: false`: luxon still appends the offset, as in `2024-05:00`, which ISO decoding rejects or reads as a time of day.
 - `SQL` - the options of luxon's `toSQL`:
   - `includeZone` - boolean (default `false`). Include the zone, such as `America/New_York`. Overrides `includeOffset`.
   - `includeOffset` - boolean (default `true`). Include the offset, such as `Z` or `-04:00`.
@@ -106,7 +107,7 @@ Input without an offset, such as a custom format with no zone token, is read in 
 
 `decode` returns `Left` and never throws, even with luxon's `Settings.throwOnInvalid` on:
 
-- Input of the wrong type (not a string for `dateTimeFromFormat`, not a `Date` for `dateTimeFromDate`) fails with io-ts's message, or `Input is not an instance of Date`.
+- Input of the wrong type fails. For `dateTimeFromFormat`, which takes a string, the error has no message, as with io-ts's `string`, and `PathReporter` prints its default: `Invalid value 1 supplied to : DateTime from ISO to ISO`. For `dateTimeFromDate`, which takes a `Date`, the message is `Input is not an instance of Date`.
 - Input luxon can't parse, or an unknown zone, fails with luxon's explanation as the message, such as `the input "nope" can't be parsed as ISO 8601`.
 
 Each error carries the input as its `value`, so `PathReporter` and other reporters show it.
@@ -120,7 +121,7 @@ Decoding and encoding are luxon's, and so are these limits:
 - **Wall-clock times next to a transition.** A time without an offset is read in `zone` from luxon's guess of the offset. In a zone whose offset has changed since (America/Scoresbysund in 2024), a time within an hour of a past DST transition can be read an hour off, and the result can depend on the current date ([luxon#1863](https://github.com/moment/luxon/issues/1863)). Input with an offset, or `zone: "utc"`, is not affected.
 - **Formats without a year or date.** `MMdd` is read in the current year, so `0229` decodes only in leap years. `HHmm` is read on the current day.
 - **Names in other calendars.** Month and weekday names come from the locale's default calendar. For locales whose calendar isn't Gregorian, such as Thai, set `outputCalendar: "gregory"` so that encode writes Gregorian names. luxon 3.7 can't read back the Japanese and Persian month names it writes, or fullwide digits (`２０２４`): such input fails to decode.
-- **The ends of the range.** luxon needs the wall-clock time in range too, so a `Date` in the first or last day of the range JavaScript allows (years -271821 and 275760) may fail to decode, depending on the zone.
+- **The ends of the range.** luxon needs the wall-clock time in range too, so a `Date` on the first or last day of the range JavaScript allows (years -271821 and 275760) may fail to decode, depending on the zone.
 
 ## is and encode
 
@@ -148,6 +149,8 @@ Decodes a number: the input must be a number, which is turned into a string and 
 
 - `name` - the codec's name (a string as the second argument also sets it).
 - `length` - the width of the format, such as `4` for `HHmm`. Shorter non-negative integers are left-padded with zeros, so `903` decodes as `"0903"`.
+
+The options type is exported as `FromNumberOptions`.
 
 `NaN`, `Infinity` and numbers beyond `Number.MAX_SAFE_INTEGER` are rejected: the last digits of such a number may already have been rounded.
 

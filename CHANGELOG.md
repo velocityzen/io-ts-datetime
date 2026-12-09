@@ -6,7 +6,7 @@ This release has breaking changes, listed first.
 
 ### Breaking
 
-- Peer dependencies are now `fp-ts` 2.16 or later and `luxon` 3.5 or later (were 2.13 and 3.0). `fp-ts` below 2.14 lacked `Either.flatMap`, so every decode threw. `luxon` 3.0 to 3.2.0 carry CVE-2023-22467. TypeScript users need `@types/luxon` 3.3 or later.
+- Peer dependencies are now `fp-ts` 2.16 or later and `luxon` 3.5 or later (were 2.13 and 3.0). `fp-ts` below 2.14 lacked `Either.flatMap`, so every decode threw. `luxon` 3.0 to 3.2.0 carry CVE-2023-22467. TypeScript users need `@types/luxon` 3.3.6 or later.
 - Node 22 or later is required.
 - The package has an `exports` map, with CommonJS in `build/cjs` and ES modules in `build/esm`. Deep imports such as `io-ts-datetime/build/index.js` no longer resolve: import from `io-ts-datetime`.
 - `encodeOptions.format: "Extended"` now encodes extended ISO (`2024-01-05T09:03:04.005+05:30`), as documented. It used to encode basic ISO.
@@ -15,9 +15,9 @@ This release has breaking changes, listed first.
 ### Added
 
 - `fromNumber(codec, { name, length })`: `length` left-pads shorter numbers with zeros, so `HHmm` decodes `903` as `09:03`. A string as the second argument still sets the name.
-- Exported option types: `ISOFormat`, `ISOEncodeOptions`, `SQLEncodeOptions`, `FormatEncodeOptions`, `ISODateEncoderOptions` and their union `EncodeOptions`, which both codecs take.
+- Exported option types: `ISOFormat`, `ISOEncodeOptions`, `SQLEncodeOptions`, `FormatEncodeOptions`, `ISODateEncoderOptions` and their union `EncodeOptions`, which both codecs take; `FromNumberOptions` for `fromNumber`.
 - A native ES module build.
-- `npm run bench`, a benchmark of decode, encode and `is`.
+- `npm run bench`, a benchmark of decode, encode and `is`, and `npm run bench:scaling`, which checks that decode time doesn't grow faster than the input.
 
 ### Fixed
 
