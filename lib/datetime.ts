@@ -1,12 +1,12 @@
-import { pipe } from "fp-ts/function";
-import * as E from "fp-ts/Either";
-import { Type, string, success, failure, Context, Validation } from "io-ts";
+import { Type, success, failure, Context, Validation } from "io-ts";
 
 import {
   DateTime,
   DateTimeMaybeValid,
   DateTimeOptions,
   LocaleOptions,
+  Settings,
+  TokenParser,
   ToSQLOptions,
   ToISOTimeOptions,
 } from "luxon";
@@ -72,11 +72,8 @@ export function dateTimeFromFormat(
   return new Type(
     `DateTime from ${decodeFormat} to ${encodeFormat}`,
     isValidDateTime,
-    (u, c) =>
-      pipe(
-        string.validate(u, c),
-        E.flatMap((s) => decode(s, u, c)),
-      ),
+    // the same as string.validate, then decode, without a closure per call
+    (u, c) => (typeof u === "string" ? decode(u, u, c) : failure(u, c)),
     encode,
   );
 }
@@ -97,10 +94,9 @@ export function dateTimeFromDate(
     `DateTime from Date to ${encodeFormat}`,
     isValidDateTime,
     (u, c) =>
-      pipe(
-        isDate(u, c),
-        E.flatMap((date) => decode(date, u, c)),
-      ),
+      u instanceof Date
+        ? decode(u, u, c)
+        : failure(u, c, "Input is not an instance of Date"),
     encode,
   );
 }
@@ -112,14 +108,6 @@ export function dateTimeFromDate(
  */
 function isValidDateTime(u: unknown): u is DateTime<true> {
   return DateTime.isDateTime(u) && u.isValid;
-}
-
-function isDate(u: unknown, c: Context) {
-  if (u instanceof Date) {
-    return success<Date>(u);
-  }
-
-  return failure<Date>(u, c, "Input is not an instance of Date");
 }
 
 /**
@@ -167,8 +155,43 @@ function getDecode(
       return (s) => DateTime.fromSQL(s, decodeOptions);
 
     default:
-      return (s) => DateTime.fromFormat(s, format, decodeOptions);
+      return formatParser(format, decodeOptions);
   }
+}
+
+/**
+ * Parses with a luxon format compiled once (`DateTime.buildFormatParser`)
+ * instead of on every call, as `DateTime.fromFormat` does.
+ *
+ * A parser is tied to the locale it was built for, and luxon fills a missing
+ * locale, numbering system and output calendar from `Settings`. The parser is
+ * built on first use and rebuilt if those defaults change, so it always
+ * matches what `fromFormat` would have used.
+ */
+function formatParser(
+  format: string,
+  options?: DecodeOptions,
+): (date: string) => DateTimeMaybeValid {
+  let parser: TokenParser | undefined;
+  let locale: string | undefined;
+  let numberingSystem: string | undefined;
+  let outputCalendar: string | undefined;
+
+  return (s) => {
+    if (
+      parser === undefined ||
+      locale !== Settings.defaultLocale ||
+      numberingSystem !== Settings.defaultNumberingSystem ||
+      outputCalendar !== Settings.defaultOutputCalendar
+    ) {
+      parser = DateTime.buildFormatParser(format, options);
+      locale = Settings.defaultLocale;
+      numberingSystem = Settings.defaultNumberingSystem;
+      outputCalendar = Settings.defaultOutputCalendar;
+    }
+
+    return DateTime.fromFormatParser(s, parser, options);
+  };
 }
 
 function getEncode(
