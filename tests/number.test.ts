@@ -1,4 +1,5 @@
 import { isLeft } from "fp-ts/Either";
+import * as t from "io-ts";
 import { PathReporter } from "io-ts/PathReporter";
 import { describe, expect, test } from "vitest";
 import { decode } from "./helpers";
@@ -8,6 +9,12 @@ describe("number", () => {
   const n = 20240723;
   const s = "20240723";
   const date = DateTime.fromISO("2024-07-23") as DateTime<true>;
+
+  // DateTime#equals compares the instant, zone and locale, where a deep
+  // toEqual would also compare luxon's private caches
+  function expectDate(actual: DateTime | undefined) {
+    expect(actual?.equals(date)).toBe(true);
+  }
 
   const codec = dateTimeFromFormat(
     { format: "yyyyMMdd" },
@@ -19,7 +26,7 @@ describe("number", () => {
   const dateFromAndToNumber = toNumber(dateFromNumber);
 
   test("fromNumber decode", () => {
-    expect(decode(dateFromNumber, n)).toEqual(date);
+    expectDate(decode(dateFromNumber, n));
   });
 
   test("fromNumber encode", () => {
@@ -27,7 +34,7 @@ describe("number", () => {
   });
 
   test("toNumber decode", () => {
-    expect(decode(dateToNumber, s)).toEqual(date);
+    expectDate(decode(dateToNumber, s));
   });
 
   test("toNumber encode", () => {
@@ -35,7 +42,7 @@ describe("number", () => {
   });
 
   test("fromNumber & toNumber decode", () => {
-    expect(decode(dateFromAndToNumber, n)).toEqual(date);
+    expectDate(decode(dateFromAndToNumber, n));
   });
 
   test("fromNumber & toNumber encode", () => {
@@ -89,6 +96,23 @@ describe("number limits", () => {
       );
     },
   );
+
+  test("length pads only non-negative integers", () => {
+    // a codec that hands back the string fromNumber made
+    const digits = new t.Type<string, string>(
+      "digits",
+      (u): u is string => typeof u === "string",
+      (u, c) => (typeof u === "string" ? t.success(u) : t.failure(u, c)),
+      (a) => a,
+    );
+    const codec = fromNumber(digits, { length: 6 });
+
+    expect(decode(codec, 903)).toBe("000903");
+    expect(decode(codec, 0)).toBe("000000");
+    expect(decode(codec, -903)).toBe("-903");
+    expect(decode(codec, 9.5)).toBe("9.5");
+    expect(decode(fromNumber(digits), 903)).toBe("903");
+  });
 
   test("length leaves numbers that are already long enough alone", () => {
     const codec = fromNumber(dateTimeFromFormat({ format: "yyyyMMdd" }), {

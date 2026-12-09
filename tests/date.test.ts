@@ -1,23 +1,106 @@
+import { isLeft } from "fp-ts/Either";
+import { Validation } from "io-ts";
+import { PathReporter } from "io-ts/PathReporter";
+import { Settings } from "luxon";
 import { describe, expect, test } from "vitest";
-import { decode } from "./helpers";
 import { DateTime, dateTimeFromDate } from "../lib";
 
+const date = new Date("2024-01-05T03:33:04.005Z");
+
+function right<A>(result: Validation<A>): A {
+  if (isLeft(result)) {
+    throw new Error(PathReporter.report(result).join("\n"));
+  }
+
+  return result.right;
+}
+
 describe("dateTimeFromDate", () => {
-  const now = DateTime.now();
-
-  test("decode/encode ISO (defaults)", () => {
+  describe("defaults: encode ISO", () => {
     const codec = dateTimeFromDate();
-    const date = now.toJSDate();
-    const isoDate = now.toISO();
 
-    expect(decode(codec, date)).toEqual(now);
-    expect(codec.encode(now)).toEqual(isoDate);
+    test("name", () => {
+      expect(codec.name).toBe("DateTime from Date to ISO");
+    });
+
+    test("decodes to the same instant in the default zone", () => {
+      const decoded = right(codec.decode(date));
+
+      expect(decoded.toMillis()).toBe(date.getTime());
+      expect(decoded.zoneName).toBe(Settings.defaultZone.name);
+    });
+
+    test("encodes ISO in the DateTime's own zone", () => {
+      const decoded = right(codec.decode(date));
+
+      expect(codec.encode(decoded)).toBe(decoded.toISO());
+      expect(
+        codec.encode(right(dateTimeFromDate({ zone: "utc" }).decode(date))),
+      ).toBe("2024-01-05T03:33:04.005Z");
+    });
+
+    test("is accepts what decode returns", () => {
+      expect(codec.is(right(codec.decode(date)))).toBe(true);
+    });
   });
 
-  test("fails to decode a string", () => {
-    const codec = dateTimeFromDate();
-    const isoDate = now.toISO();
+  test("zone converts to that zone", () => {
+    const decoded = right(
+      dateTimeFromDate({ zone: "Asia/Kolkata" }).decode(date),
+    );
 
-    expect(decode(codec, isoDate)).toEqual(undefined);
+    expect(decoded.toMillis()).toBe(date.getTime());
+    expect(decoded.toISO()).toBe("2024-01-05T09:03:04.005+05:30");
+  });
+
+  test.each([
+    [{ format: "SQL" }, "2024-01-05 03:33:04.005 Z"],
+    [{ format: "SQL", includeOffset: false }, "2024-01-05 03:33:04.005"],
+    [{ format: "ISODate" }, "2024-01-05"],
+    [{ format: "basic" }, "20240105T033304.005Z"],
+    [{ format: "dd.MM.yyyy HH:mm" }, "05.01.2024 03:33"],
+  ] as const)("%o encodes as %s", (encodeOptions, expected) => {
+    const codec = dateTimeFromDate({ zone: "utc" }, encodeOptions);
+
+    expect(codec.name).toBe(`DateTime from Date to ${encodeOptions.format}`);
+    expect(codec.encode(right(codec.decode(date)))).toBe(expected);
+  });
+
+  describe("failures", () => {
+    const codec = dateTimeFromDate();
+
+    test.each([
+      date.toISOString(),
+      date.getTime(),
+      null,
+      undefined,
+      {},
+      DateTime.fromJSDate(date),
+    ])("rejects %o, which is not a Date", (value) => {
+      expect(PathReporter.report(codec.decode(value))).toStrictEqual([
+        "Input is not an instance of Date",
+      ]);
+    });
+
+    test("an invalid Date fails", () => {
+      expect(PathReporter.report(codec.decode(new Date("nope")))).toStrictEqual(
+        ["Failed to decode from Date"],
+      );
+    });
+
+    test("an unknown zone fails with luxon's explanation", () => {
+      const result = dateTimeFromDate({ zone: "Mars/Olympus" }).decode(date);
+
+      expect(PathReporter.report(result)).toStrictEqual([
+        `the zone "Mars/Olympus" is not supported`,
+      ]);
+    });
+
+    test("the error holds the Date passed in", () => {
+      const invalid = new Date("nope");
+      const result = codec.decode(invalid);
+
+      expect(isLeft(result) && result.left[0].value).toBe(invalid);
+    });
   });
 });
