@@ -3,25 +3,33 @@ import type { TestCase } from "@hegeldev/hegel";
 import * as gs from "@hegeldev/hegel/generators";
 import { isLeft } from "fp-ts/Either";
 import { DateTime, FixedOffsetZone, Info, SystemZone, Zone } from "luxon";
+import { PathReporter } from "io-ts/PathReporter";
 import { describe, expect, test } from "vitest";
-import { dateTimeFromDate, dateTimeFromFormat, EncodeOptions } from "../../lib";
+import {
+  dateTimeFromDate,
+  dateTimeFromFormat,
+  dateTimeFromMillis,
+  dateTimeFromSeconds,
+  EncodeOptions,
+} from "../../lib";
 import {
   anyRealmDates,
   drawAnyDateTime,
   drawCase,
   drawDateTime,
   drawFormatName,
+  drawInstantDecodeOptions,
   drawLosslessFormat,
   fourDigitYears,
   hasWholeMinuteOffset,
   luxonKeepsWallClock,
+  luxonResult,
   reach,
   right,
   roundTripLocales,
   roundTripNumberingSystems,
   sqlYears,
   property,
-  zones,
 } from "./support";
 
 // Property 1 of MM-1152: what a codec encodes, it decodes. Lossless formats
@@ -89,6 +97,19 @@ const zoneNameMacros = [
 ];
 /** Thai times end in "น.", which luxon doesn't parse. */
 const thaiTimeMacros = ["t", "T", "f", "ff"];
+
+/** A zone, or none (the default zone), with the locale options. */
+function drawInstantOptions(tc: TestCase) {
+  const zone = tc.draw(gs.optional(knownZones), "zone");
+  const locale = tc.draw(gs.optional(roundTripLocales), "locale");
+  return {
+    zone: zone ?? undefined,
+    locale: locale ?? undefined,
+    numberingSystem:
+      tc.draw(gs.optional(roundTripNumberingSystems), "numberingSystem") ??
+      undefined,
+  };
+}
 
 describe("lossless formats decode back to the same instant", () => {
   test(
@@ -207,11 +228,13 @@ describe("every codec decodes what it encodes", () => {
     "a codec named by any format name, in any case",
     property((tc) => {
       const format = drawFormatName(tc);
+      const name = format.toLowerCase();
       const at = drawAnyDateTime(
         tc,
-        format.toLowerCase() === "sql"
+        // RFC 2822 and HTTP write a four-digit year, as SQL does
+        name === "sql" || name === "rfc2822" || name === "http"
           ? sqlYears
-          : format.toLowerCase() === "isodate"
+          : name === "isodate"
             ? // a date decodes at midnight in the system zone (setZone, and
               // no offset to set), which on luxon's first or last day can be
               // out of range: the README's ends of the range
@@ -224,8 +247,13 @@ describe("every codec decodes what it encodes", () => {
       const once = codec.encode(at);
       const decoded = right(codec.decode(once));
 
-      if (format.toLowerCase() === "isodate") {
+      if (name === "isodate") {
         expect(codec.encode(decoded)).toBe(once);
+      } else if (name === "rfc2822" || name === "http") {
+        // to the second; HTTP is always in GMT
+        expect(codec.encode(decoded)).toBe(once);
+        expect(decoded.toMillis()).toBe(at.startOf("second").toMillis());
+        expect(offsetOf(decoded)).toBe(name === "http" ? 0 : offsetOf(at));
       } else {
         // the same instant and offset; not always the same string, since
         // offset 0 outside UTC writes "+00:00" and decodes into UTC, "Z"
@@ -310,6 +338,53 @@ describe("every codec decodes what it encodes", () => {
   });
 });
 
+describe("Unix-time codecs", () => {
+  /** Any instant luxon holds, the ends of its range included. */
+  function drawInstant(tc: TestCase): DateTime<true> {
+    const millis = tc.draw(
+      gs.oneOf(
+        gs.integers({ minValue: -8.64e15, maxValue: 8.64e15 }),
+        gs.sampledFrom([0, -1, 8.64e15, -8.64e15]),
+      ),
+      "epoch milliseconds",
+    );
+    return DateTime.fromMillis(millis, { zone: "utc" }) as DateTime<true>;
+  }
+
+  test.each([
+    ["dateTimeFromMillis", dateTimeFromMillis],
+    ["dateTimeFromSeconds", dateTimeFromSeconds],
+  ])(
+    "%s decodes what it encodes to the same millisecond, in the zone and locale asked for",
+    (_, unixCodec) => {
+      property((tc) => {
+        const options = drawInstantOptions(tc);
+        const codec = unixCodec(options);
+        const at = drawInstant(tc);
+
+        const once = codec.encode(at);
+        // luxon's own fromSeconds(toSeconds()) misses by a fraction of a
+        // millisecond about once in a hundred
+        const decoded = codec.decode(once);
+
+        // a wall clock past the ends of the range: the README's limit
+        if (isLeft(decoded)) {
+          expect(Math.abs(at.toMillis())).toBeGreaterThan(8.64e15 - 86_400_000);
+          return;
+        }
+        expect(decoded.right.toMillis()).toBe(at.toMillis());
+        expect(codec.encode(decoded.right)).toBe(once);
+        // in the zone and locale asked for, or the defaults
+        expect(
+          decoded.right.equals(
+            DateTime.fromMillis(at.toMillis(), options) as DateTime<true>,
+          ),
+        ).toBe(true);
+      })();
+    },
+  );
+});
+
 describe("dateTimeFromDate", () => {
   // luxon needs the wall-clock time in range too, so the first and last day
   // of a Date's range fail in zones east or west of UTC
@@ -320,31 +395,44 @@ describe("dateTimeFromDate", () => {
   );
 
   test(
-    "keeps the instant of any valid Date, from any realm, in any zone",
+    "keeps the instant of any valid Date, from any realm, in the zone and locale asked for",
     property((tc) => {
       const date = tc.draw(dates, "date");
-      const zone = tc.draw(knownZones, "zone");
+      const options = drawInstantOptions(tc);
 
-      const decoded = right(dateTimeFromDate({ zone }).decode(date));
+      const decoded = right(dateTimeFromDate(options).decode(date));
 
       expect(decoded.toMillis()).toBe(date.getTime());
-      expect(decoded.zone.equals(Info.normalizeZone(zone))).toBe(true);
+      // in the zone and locale asked for, or the defaults
+      expect(
+        decoded.equals(
+          DateTime.fromMillis(date.getTime(), options) as DateTime<true>,
+        ),
+      ).toBe(true);
     }),
   );
 
-  test("decodes exactly the Dates luxon can represent, at the ends of the range too", () => {
-    const seen = reach<"valid" | "invalid">();
+  test("decodes exactly the Dates luxon can represent, with any options, at the ends of the range too", () => {
+    const seen = reach<"valid" | "invalid" | "throws">();
     hegel.test((tc) => {
       const date = tc.draw(anyRealmDates(), "date");
-      const zone = tc.draw(zones, "zone");
+      const options = drawInstantDecodeOptions(tc);
 
-      const result = dateTimeFromDate({ zone }).decode(date);
-      const expected = DateTime.fromJSDate(date, { zone });
+      const result = dateTimeFromDate(options).decode(date);
+      const expected = luxonResult(() => DateTime.fromJSDate(date, options));
 
-      seen(tc, expected.isValid ? "valid" : "invalid");
-      expect(result._tag).toBe(expected.isValid ? "Right" : "Left");
+      if (expected instanceof Error) {
+        seen(tc, "throws");
+        expect(PathReporter.report(result)).toStrictEqual([expected.message]);
+      } else if (expected.isValid) {
+        seen(tc, "valid");
+        expect(right(result).equals(expected)).toBe(true);
+      } else {
+        seen(tc, "invalid");
+        expect(isLeft(result)).toBe(true);
+      }
     });
-    seen.expect("valid", "invalid");
+    seen.expect("valid", "invalid", "throws");
   });
 
   test(

@@ -45,6 +45,15 @@ describe("dateTimeFromDate", () => {
     });
   });
 
+  test("options set the locale and numbering system too", () => {
+    const decoded = right(
+      dateTimeFromDate({ locale: "fr", numberingSystem: "arab" }).decode(date),
+    );
+
+    expect(decoded.locale).toBe("fr");
+    expect(decoded.numberingSystem).toBe("arab");
+  });
+
   test("zone converts to that zone", () => {
     const decoded = right(
       dateTimeFromDate({ zone: "Asia/Kolkata" }).decode(date),

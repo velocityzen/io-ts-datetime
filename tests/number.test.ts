@@ -59,6 +59,10 @@ describe("number", () => {
     expect(fromNumber(codec, "Day").name).toBe("Day");
     expect(fromNumber(codec, { name: "Day", length: 8 }).name).toBe("Day");
     expect(toNumber(codec, "Day").name).toBe("Day");
+    expect(toNumber(codec, { name: "Day" }).name).toBe("Day");
+    expect(toNumber(codec, {}).name).toBe(
+      "DateTime from yyyyMMdd to yyyyMMdd to Number",
+    );
   });
 });
 

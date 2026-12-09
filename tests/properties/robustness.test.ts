@@ -8,6 +8,8 @@ import { describe, expect, test } from "vitest";
 import {
   dateTimeFromDate,
   dateTimeFromFormat,
+  dateTimeFromMillis,
+  dateTimeFromSeconds,
   fromNumber,
   toNumber,
 } from "../../lib";
@@ -25,6 +27,7 @@ import {
   outcome,
   reach,
   roundTripLocales,
+  unixTimes,
   withSettings,
   zones,
 } from "./support";
@@ -76,9 +79,31 @@ const codecs: Array<
     (tc, at) => drawNearby(tc, at.toFormat("EEE, d MMM yyyy HH:mm:ss ZZZ")),
   ],
   [
+    "RFC2822",
+    dateTimeFromFormat({ format: "RFC2822", setZone: true }),
+    (tc, at) => drawNearby(tc, at.toRFC2822()),
+  ],
+  [
+    "HTTP",
+    dateTimeFromFormat({ format: "HTTP" }, { format: "ISO" }),
+    (tc, at) => drawNearby(tc, at.toHTTP()),
+  ],
+  [
     "Date",
     dateTimeFromDate({ zone: "Asia/Kolkata" }),
     (tc) => tc.draw(anyRealmDates(), "date"),
+  ],
+  [
+    "Millis",
+    dateTimeFromMillis({ zone: "utc" }),
+    (tc, at) =>
+      tc.draw(gs.oneOf(gs.just(at.toMillis()), unixTimes(1)), "milliseconds"),
+  ],
+  [
+    "Seconds",
+    dateTimeFromSeconds({ zone: "America/New_York", locale: "fr" }),
+    (tc, at) =>
+      tc.draw(gs.oneOf(gs.just(at.toSeconds()), unixTimes(1000)), "seconds"),
   ],
   [
     "fromNumber",
@@ -114,14 +139,27 @@ function drawCodec(tc: TestCase): Codec {
   });
 
   const kind = tc.draw(
-    gs.sampledFrom(["string", "Date", "number", "number both ways"] as const),
+    gs.sampledFrom([
+      "string",
+      "Date",
+      "Millis",
+      "Seconds",
+      "number",
+      "number both ways",
+    ] as const),
     "codec kind",
   );
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { setZone, ...instantOptions } = options;
   switch (kind) {
     case "string":
       return stringCodec;
     case "Date":
-      return dateTimeFromDate({ zone: options.zone });
+      return dateTimeFromDate(instantOptions);
+    case "Millis":
+      return dateTimeFromMillis(instantOptions);
+    case "Seconds":
+      return dateTimeFromSeconds(instantOptions);
     case "number":
     case "number both ways": {
       const length = tc.draw(
@@ -248,7 +286,13 @@ describe("decode never throws", () => {
       const codec = drawCodec(tc);
       const at = drawAnyDateTime(tc);
       const kind = tc.draw(
-        gs.sampledFrom(["anything", "a string", "a Date", "a number"] as const),
+        gs.sampledFrom([
+          "anything",
+          "a string",
+          "a Date",
+          "a number",
+          "a Unix time",
+        ] as const),
         "input kind",
       );
       const input =
@@ -258,7 +302,16 @@ describe("decode never throws", () => {
             ? drawNearby(tc, drawWritten(tc, at))
             : kind === "a Date"
               ? at.toJSDate()
-              : Number(at.toFormat("yyyyMMdd"));
+              : kind === "a number"
+                ? Number(at.toFormat("yyyyMMdd"))
+                : tc.draw(
+                    gs.oneOf(
+                      gs.sampledFrom([at.toMillis(), at.toSeconds()]),
+                      unixTimes(1),
+                      unixTimes(1000),
+                    ),
+                    "unix time",
+                  );
 
       expectValidation(tc, codec, input, drawSettings(tc), seen);
     });
