@@ -18,6 +18,7 @@ import {
 export interface DecodeOptions extends DateTimeOptions {
   /**
    * "ISO" (the default), "SQL", or a luxon format string such as "yyyyMMdd".
+   * "Basic", "Extended" and "ISODate" decode as "ISO", which reads them all.
    * The names are matched case-insensitively.
    */
   format?: string;
@@ -94,11 +95,30 @@ export function dateTimeFromDate(
     `DateTime from Date to ${encodeFormat}`,
     isValidDateTime,
     (u, c) =>
-      u instanceof Date
+      isDate(u)
         ? decode(u, u, c)
         : failure(u, c, "Input is not an instance of Date"),
     encode,
   );
+}
+
+/**
+ * A Date from any realm: `instanceof Date` is false for one made in a vm
+ * context, an iframe or jsdom, which luxon's fromJSDate accepts.
+ * `Date.prototype.getTime` throws on anything that has no Date's time value,
+ * so an object that only looks like a Date is still rejected.
+ */
+function isDate(u: unknown): u is Date {
+  if (u instanceof Date) {
+    return true;
+  }
+
+  try {
+    Date.prototype.getTime.call(u);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -148,7 +168,12 @@ function getDecode(
   decodeOptions?: DecodeOptions,
 ): (date: string) => DateTimeMaybeValid {
   switch (format.toLowerCase()) {
+    // the encode-only names too: a codec encodes with its decode format by
+    // default, and fromISO reads basic, extended and date-only ISO
     case "iso":
+    case "basic":
+    case "extended":
+    case "isodate":
       return (s) => DateTime.fromISO(s, decodeOptions);
 
     case "sql":

@@ -2,6 +2,7 @@ import { isLeft } from "fp-ts/Either";
 import { Validation } from "io-ts";
 import { PathReporter } from "io-ts/PathReporter";
 import { Settings } from "luxon";
+import { runInNewContext } from "node:vm";
 import { describe, expect, test } from "vitest";
 import { DateTime, dateTimeFromDate } from "../lib";
 
@@ -66,10 +67,19 @@ describe("dateTimeFromDate", () => {
     expect(codec.encode(right(codec.decode(date)))).toBe(expected);
   });
 
+  test.each([
+    ["another realm", runInNewContext(`new Date(${String(date.getTime())})`)],
+    ["a subclass", new (class extends Date {})(date.getTime())],
+  ])("accepts a Date from %s", (_, value: unknown) => {
+    const codec = dateTimeFromDate({ zone: "utc" });
+
+    expect(right(codec.decode(value)).toMillis()).toBe(date.getTime());
+  });
+
   describe("failures", () => {
     const codec = dateTimeFromDate();
 
-    test.each([
+    test.each<unknown>([
       date.toISOString(),
       date.getTime(),
       null,
@@ -78,6 +88,19 @@ describe("dateTimeFromDate", () => {
       DateTime.fromJSDate(date),
     ])("rejects %o, which is not a Date", (value) => {
       expect(PathReporter.report(codec.decode(value))).toStrictEqual([
+        "Input is not an instance of Date",
+      ]);
+    });
+
+    test("rejects an object that only looks like a Date", () => {
+      // a Date to Object.prototype.toString, but it holds no time value
+      const lookalike = {
+        [Symbol.toStringTag]: "Date",
+        getTime: () => 0,
+        valueOf: () => 0,
+      };
+
+      expect(PathReporter.report(codec.decode(lookalike))).toStrictEqual([
         "Input is not an instance of Date",
       ]);
     });

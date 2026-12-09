@@ -1,81 +1,195 @@
 import * as hegel from "@hegeldev/hegel";
+import type { TestCase } from "@hegeldev/hegel";
 import * as gs from "@hegeldev/hegel/generators";
-import { DateTime, Info } from "luxon";
+import { isLeft } from "fp-ts/Either";
+import { DateTime, FixedOffsetZone, Info, SystemZone, Zone } from "luxon";
 import { describe, expect, test } from "vitest";
-import { dateTimeFromDate, dateTimeFromFormat } from "../../lib";
+import { dateTimeFromDate, dateTimeFromFormat, EncodeOptions } from "../../lib";
 import {
+  anyRealmDates,
+  drawAnyDateTime,
+  drawCase,
   drawDateTime,
+  drawFormatName,
+  drawLosslessFormat,
   fourDigitYears,
   hasWholeMinuteOffset,
   luxonKeepsWallClock,
+  reach,
   right,
   roundTripLocales,
   roundTripNumberingSystems,
   sqlYears,
   property,
+  zones,
 } from "./support";
 
 // Property 1 of MM-1152: what a codec encodes, it decodes. Lossless formats
-// give back the same instant and offset; lossy ones re-encode to the same
-// string.
+// give back the same instant, and the same offset with setZone or the given
+// zone with `zone`; lossy ones re-encode to the same string. MM-1168 draws
+// every kind of zone, format names in any case, and custom formats from a
+// grammar.
 
-describe("lossless formats decode back to the same instant and offset", () => {
-  test.each(["ISO", "Extended", "Basic"] as const)("%s, any year", (format) => {
+/** Zones luxon knows, of every kind: names, offsets and instances. */
+const knownZones = gs.oneOf<string | Zone>(
+  gs.just("utc"),
+  gs.temporal.zones(),
+  gs.temporal.offsets().map((offset) => `UTC${offset}`),
+  gs
+    .integers({ minValue: -1439, maxValue: 1439 })
+    .map((minutes) => FixedOffsetZone.instance(minutes)),
+  gs.sampledFrom(["system", "default"]),
+  gs.just(SystemZone.instance),
+);
+
+/**
+ * How the codec places what it decodes: in the offset of the input
+ * (`setZone`), or converted to a drawn zone.
+ */
+function drawPlacement(
+  tc: TestCase,
+): { setZone: true } | { zone: string | Zone } {
+  return tc.draw(gs.booleans(), "setZone")
+    ? { setZone: true }
+    : { zone: tc.draw(knownZones, "zone") };
+}
+
+/**
+ * A DateTime's offset in minutes, with -0 read as 0. luxon's system zone
+ * negates `Date#getTimezoneOffset`, so a system zone at UTC (as on CI) has
+ * offset -0, while UTC itself has 0: the same place, which `toBe` tells apart.
+ */
+function offsetOf(dateTime: DateTime): number {
+  return dateTime.offset + 0;
+}
+
+function expectSamePlace(
+  decoded: DateTime<true>,
+  at: DateTime<true>,
+  placement: { setZone: true } | { zone: string | Zone },
+) {
+  expect(decoded.toMillis()).toBe(at.toMillis());
+  if ("zone" in placement) {
+    expect(decoded.zone.equals(Info.normalizeZone(placement.zone))).toBe(true);
+  } else {
+    expect(offsetOf(decoded)).toBe(offsetOf(at));
+  }
+}
+
+/** luxon's macros that write a zone name, which it doesn't parse. */
+const zoneNameMacros = [
+  "ttt",
+  "tttt",
+  "TTT",
+  "TTTT",
+  "fff",
+  "ffff",
+  "FFF",
+  "FFFF",
+];
+/** Thai times end in "น.", which luxon doesn't parse. */
+const thaiTimeMacros = ["t", "T", "f", "ff"];
+
+describe("lossless formats decode back to the same instant", () => {
+  test(
+    "ISO, Extended and Basic, any year, any zone",
+    property((tc) => {
+      const at = drawAnyDateTime(tc);
+      tc.assume(hasWholeMinuteOffset(at));
+      const format = drawCase(
+        tc,
+        tc.draw(gs.sampledFrom(["ISO", "Extended", "Basic"]), "format"),
+        "format",
+      );
+      const placement = drawPlacement(tc);
+      const codec = dateTimeFromFormat({ ...placement, format }, {
+        format,
+        suppressMilliseconds: tc.draw(gs.booleans(), "suppressMs"),
+        suppressSeconds: tc.draw(gs.booleans(), "suppressSeconds"),
+      } as EncodeOptions);
+
+      expectSamePlace(right(codec.decode(codec.encode(at))), at, placement);
+    }),
+  );
+
+  test(
+    "SQL, years 0 to 9999, any zone",
+    property((tc) => {
+      const at = drawAnyDateTime(tc, sqlYears);
+      tc.assume(hasWholeMinuteOffset(at));
+      const format = drawCase(tc, "SQL", "format");
+      const placement = drawPlacement(tc);
+      const codec = dateTimeFromFormat({ ...placement, format }, {
+        format,
+        includeOffsetSpace: tc.draw(gs.booleans(), "includeOffsetSpace"),
+      } as EncodeOptions);
+
+      expectSamePlace(right(codec.decode(codec.encode(at))), at, placement);
+    }),
+  );
+
+  test("custom formats that write every field, in any order and style", () => {
+    const seen = reach<
+      | "calendar"
+      | "week"
+      | "ordinal"
+      | "12-hour"
+      | "round trip"
+      | "offset in other digits"
+      | "narrow offset minutes"
+    >();
     hegel.test((tc) => {
-      const at = drawDateTime(tc);
+      const { format, years, dateStyle, twelveHour, offset } =
+        drawLosslessFormat(tc);
+      seen(tc, dateStyle);
+      if (twelveHour) {
+        seen(tc, "12-hour");
+      }
+      const at = drawAnyDateTime(tc, years);
       tc.assume(hasWholeMinuteOffset(at));
-      const suppressMilliseconds = tc.draw(gs.booleans(), "suppressMs");
-      const suppressSeconds = tc.draw(gs.booleans(), "suppressSeconds");
-      const codec = dateTimeFromFormat(
-        { setZone: true },
-        { format, suppressMilliseconds, suppressSeconds },
-      );
+      const options = {
+        locale: tc.draw(roundTripLocales, "locale"),
+        numberingSystem: tc.draw(
+          gs.oneOf(gs.just("latn"), roundTripNumberingSystems),
+          "numberingSystem",
+        ),
+        outputCalendar: "gregory",
+      };
+      const placement = drawPlacement(tc);
+      const codec = dateTimeFromFormat({ ...placement, format, ...options });
 
-      const decoded = right(codec.decode(codec.encode(at)));
+      const encoded = codec.encode(at.reconfigure(options));
+      const decoded = codec.decode(encoded);
 
-      expect(decoded.toMillis()).toBe(at.toMillis());
-      expect(decoded.offset).toBe(at.offset);
+      // two limits of luxon's, in the README: it writes an offset in Latin
+      // digits but reads it in the numbering system's, and `Z` writes the
+      // minutes unpadded (+0:5) but reads two digits
+      const minutes = Math.abs(at.offset) % 60;
+      if (options.numberingSystem !== "latn") {
+        seen(tc, "offset in other digits");
+        expect(isLeft(decoded)).toBe(true);
+      } else if (offset === "Z" && minutes > 0 && minutes < 10) {
+        seen(tc, "narrow offset minutes");
+        expect(isLeft(decoded)).toBe(true);
+      } else {
+        seen(tc, "round trip");
+        expectSamePlace(right(decoded), at, placement);
+      }
     });
+    seen.expect(
+      "calendar",
+      "week",
+      "ordinal",
+      "12-hour",
+      "round trip",
+      "offset in other digits",
+    );
   });
-
-  test(
-    "SQL, years 0 to 9999",
-    property((tc) => {
-      const at = drawDateTime(tc, sqlYears);
-      tc.assume(hasWholeMinuteOffset(at));
-      const includeOffsetSpace = tc.draw(gs.booleans(), "includeOffsetSpace");
-      const codec = dateTimeFromFormat(
-        { format: "SQL", setZone: true },
-        { format: "SQL", includeOffsetSpace },
-      );
-
-      const decoded = right(codec.decode(codec.encode(at)));
-
-      expect(decoded.toMillis()).toBe(at.toMillis());
-      expect(decoded.offset).toBe(at.offset);
-    }),
-  );
-
-  test(
-    "a custom format with every field and the offset, years 0 to 9999",
-    property((tc) => {
-      const at = drawDateTime(tc, sqlYears);
-      tc.assume(hasWholeMinuteOffset(at));
-      const codec = dateTimeFromFormat({
-        format: "yyyy-MM-dd'T'HH:mm:ss.SSSZZ",
-        setZone: true,
-      });
-
-      const decoded = right(codec.decode(codec.encode(at)));
-
-      expect(decoded.toMillis()).toBe(at.toMillis());
-      expect(decoded.offset).toBe(at.offset);
-    }),
-  );
 
   test(
     "an offset with seconds is written to the minute, so decode is less than a minute off",
     property((tc) => {
+      // only IANA zones had local mean time, and most of them before 1900
       const at = drawDateTime(tc, { maxYear: 1900 }, "lmt");
       tc.assume(!hasWholeMinuteOffset(at));
       const codec = dateTimeFromFormat({ setZone: true });
@@ -83,19 +197,53 @@ describe("lossless formats decode back to the same instant and offset", () => {
       const decoded = right(codec.decode(codec.encode(at)));
 
       expect(Math.abs(decoded.toMillis() - at.toMillis())).toBeLessThan(60_000);
-      expect(decoded.offset).toBe(Math.trunc(at.offset));
+      expect(offsetOf(decoded)).toBe(Math.trunc(offsetOf(at)) + 0);
     }),
   );
 });
 
-describe("lossy formats re-encode to the same string", () => {
+describe("every codec decodes what it encodes", () => {
   test(
-    "ISODate, any year",
+    "a codec named by any format name, in any case",
     property((tc) => {
-      const at = drawDateTime(tc);
+      const format = drawFormatName(tc);
+      const at = drawAnyDateTime(
+        tc,
+        format.toLowerCase() === "sql"
+          ? sqlYears
+          : format.toLowerCase() === "isodate"
+            ? // a date decodes at midnight in the system zone (setZone, and
+              // no offset to set), which on luxon's first or last day can be
+              // out of range: the README's ends of the range
+              { minYear: -271820, maxYear: 275759 }
+            : {},
+      );
+      tc.assume(hasWholeMinuteOffset(at));
+      const codec = dateTimeFromFormat({ format, setZone: true });
+
+      const once = codec.encode(at);
+      const decoded = right(codec.decode(once));
+
+      if (format.toLowerCase() === "isodate") {
+        expect(codec.encode(decoded)).toBe(once);
+      } else {
+        // the same instant and offset; not always the same string, since
+        // offset 0 outside UTC writes "+00:00" and decodes into UTC, "Z"
+        expect(decoded.toMillis()).toBe(at.toMillis());
+        expect(offsetOf(decoded)).toBe(offsetOf(at));
+      }
+    }),
+  );
+
+  test(
+    "ISODate, any year, any zone",
+    property((tc) => {
+      const at = drawAnyDateTime(tc);
       const codec = dateTimeFromFormat(
         { zone: at.zone },
-        { format: "ISODate" },
+        {
+          format: drawCase(tc, "ISODate", "format"),
+        },
       );
 
       const once = codec.encode(at);
@@ -104,23 +252,31 @@ describe("lossy formats re-encode to the same string", () => {
     }),
   );
 
-  test(
-    "custom formats in any locale and numbering system luxon reads back",
-    property((tc) => {
-      const at = drawDateTime(tc, fourDigitYears);
+  test("custom formats in any locale and numbering system luxon reads back", () => {
+    const seen = reach<"round trip" | "Thai time" | "zone name">();
+    hegel.test((tc) => {
+      const at = drawAnyDateTime(tc, fourDigitYears);
       tc.assume(luxonKeepsWallClock(at));
       const format = tc.draw(
-        gs.sampledFrom([
-          "yyyyMMdd",
-          "dd/MM/yyyy HH:mm",
-          "d MMMM yyyy",
-          "d MMM yyyy, h:mm a",
-          "EEEE, d MMMM yyyy HH:mm",
-          "yyyy-MM-dd HH:mm:ss",
-          "kkkk-'W'WW-c",
-          "yyyy-ooo",
-          "yyyyMMddHHmmssSSS",
-        ]),
+        gs.oneOf(
+          gs.sampledFrom([
+            "yyyyMMdd",
+            "dd/MM/yyyy HH:mm",
+            "d MMMM yyyy",
+            "d MMM yyyy, h:mm a",
+            "EEEE, d MMMM yyyy HH:mm",
+            "yyyy-MM-dd HH:mm:ss",
+            "kkkk-'W'WW-c",
+            "yyyy-ooo",
+            "yyyyMMddHHmmssSSS",
+            "LLL d, yy",
+            "q yyyy",
+          ]),
+          // luxon's localized macros
+          gs.sampledFrom(["D", "DD", "DDD", "DDDD", "t", "tt", "T", "TT"]),
+          gs.sampledFrom(["f", "ff", "F", "FF"]),
+          gs.sampledFrom(zoneNameMacros),
+        ),
         "format",
       );
       const locale = tc.draw(roundTripLocales, "locale");
@@ -132,26 +288,42 @@ describe("lossy formats re-encode to the same string", () => {
       const codec = dateTimeFromFormat({ format, zone: at.zone, ...options });
 
       const once = codec.encode(at.reconfigure(options));
+      const decoded = codec.decode(once);
 
-      expect(codec.encode(right(codec.decode(once)))).toBe(once);
-    }),
-  );
+      // two limits of luxon's, in the README: it doesn't parse the zone
+      // names these macros write, nor the "น." that ends a Thai time
+      if (zoneNameMacros.includes(format)) {
+        seen(tc, "zone name");
+        expect(isLeft(decoded)).toBe(true);
+      } else if (locale === "th" && thaiTimeMacros.includes(format)) {
+        seen(tc, "Thai time");
+        expect(isLeft(decoded)).toBe(true);
+      } else {
+        // a format without a time decodes to midnight, or to the start of
+        // a quarter; on local mean time then, the offset has seconds
+        tc.assume(hasWholeMinuteOffset(right(decoded)));
+        seen(tc, "round trip");
+        expect(codec.encode(right(decoded))).toBe(once);
+      }
+    });
+    seen.expect("round trip", "zone name");
+  });
 });
 
 describe("dateTimeFromDate", () => {
   // luxon needs the wall-clock time in range too, so the first and last day
   // of a Date's range fail in zones east or west of UTC
   const day = 86_400_000;
-  const dates = gs.temporal.jsDates({
-    minValue: new Date(-8.64e15 + day),
-    maxValue: new Date(8.64e15 - day),
-  });
+  const dates = anyRealmDates(
+    { minValue: new Date(-8.64e15 + day), maxValue: new Date(8.64e15 - day) },
+    { invalid: false },
+  );
 
   test(
-    "keeps the instant of any Date, in any zone",
+    "keeps the instant of any valid Date, from any realm, in any zone",
     property((tc) => {
       const date = tc.draw(dates, "date");
-      const zone = tc.draw(gs.temporal.zones(), "zone");
+      const zone = tc.draw(knownZones, "zone");
 
       const decoded = right(dateTimeFromDate({ zone }).decode(date));
 
@@ -160,25 +332,26 @@ describe("dateTimeFromDate", () => {
     }),
   );
 
-  test(
-    "decodes exactly the Dates luxon can represent, at the ends of the range too",
-    property((tc) => {
-      const date = tc.draw(gs.temporal.jsDates(), "date");
-      const zone = tc.draw(gs.temporal.zones(), "zone");
+  test("decodes exactly the Dates luxon can represent, at the ends of the range too", () => {
+    const seen = reach<"valid" | "invalid">();
+    hegel.test((tc) => {
+      const date = tc.draw(anyRealmDates(), "date");
+      const zone = tc.draw(zones, "zone");
 
       const result = dateTimeFromDate({ zone }).decode(date);
+      const expected = DateTime.fromJSDate(date, { zone });
 
-      expect(result._tag === "Right").toBe(
-        DateTime.fromJSDate(date, { zone }).isValid,
-      );
-    }),
-  );
+      seen(tc, expected.isValid ? "valid" : "invalid");
+      expect(result._tag).toBe(expected.isValid ? "Right" : "Left");
+    });
+    seen.expect("valid", "invalid");
+  });
 
   test(
     "encodes ISO that dateTimeFromFormat decodes to the same instant",
     property((tc) => {
       const date = tc.draw(dates, "date");
-      const zone = tc.draw(gs.temporal.zones(), "zone");
+      const zone = tc.draw(knownZones, "zone");
       const fromDate = dateTimeFromDate({ zone });
       const fromISO = dateTimeFromFormat({ setZone: true });
 
