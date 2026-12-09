@@ -1,3 +1,5 @@
+import { isLeft } from "fp-ts/Either";
+import { PathReporter } from "io-ts/PathReporter";
 import { describe, expect, test } from "vitest";
 import { decode } from "../lib/helpers";
 import { DateTime, dateTimeFromFormat, fromNumber, toNumber } from "../lib";
@@ -38,5 +40,101 @@ describe("number", () => {
 
   test("fromNumber & toNumber encode", () => {
     expect(dateFromAndToNumber.encode(date)).toEqual(n);
+  });
+
+  test("names", () => {
+    expect(dateFromNumber.name).toBe(
+      "DateTime from yyyyMMdd to yyyyMMdd from Number",
+    );
+    expect(dateToNumber.name).toBe(
+      "DateTime from yyyyMMdd to yyyyMMdd to Number",
+    );
+    expect(fromNumber(codec, "Day").name).toBe("Day");
+    expect(fromNumber(codec, { name: "Day", length: 8 }).name).toBe("Day");
+    expect(toNumber(codec, "Day").name).toBe("Day");
+  });
+});
+
+// MM-1140
+describe("number limits", () => {
+  const date = DateTime.fromISO("2024-01-05T09:03:04.005Z", {
+    zone: "utc",
+  }) as DateTime<true>;
+
+  const hhmm = dateTimeFromFormat({ format: "HHmm", zone: "utc" });
+
+  test("without length, leading zeros lost in encode can't be decoded", () => {
+    const codec = toNumber(fromNumber(hhmm));
+
+    expect(codec.encode(date)).toBe(903);
+    expect(isLeft(codec.decode(903))).toBe(true);
+  });
+
+  test.each([
+    ["HHmm", 4, "0903", 903],
+    ["MMdd", 4, "0105", 105],
+    ["ddMMyyyy", 8, "05012024", 5012024],
+  ])(
+    "length pads %s back to %i digits",
+    (format, length, formatted, number) => {
+      const base = dateTimeFromFormat({ format, zone: "utc" });
+      const codec = toNumber(fromNumber(base, { length }));
+
+      expect(base.encode(date)).toBe(formatted);
+      expect(codec.encode(date)).toBe(number);
+
+      const decoded = codec.decode(number);
+      expect(isLeft(decoded) ? decoded.left : decoded.right.toISO()).toBe(
+        DateTime.fromFormat(formatted, format, { zone: "utc" }).toISO(),
+      );
+    },
+  );
+
+  test("length leaves numbers that are already long enough alone", () => {
+    const codec = fromNumber(dateTimeFromFormat({ format: "yyyyMMdd" }), {
+      length: 8,
+    });
+
+    expect(decode(codec, 20240105)?.toISODate()).toBe("2024-01-05");
+  });
+
+  test("rejects numbers beyond MAX_SAFE_INTEGER instead of decoding a rounded date", () => {
+    const format = "yyyyMMddHHmmssSSS";
+    const codec = toNumber(
+      fromNumber(dateTimeFromFormat({ format, zone: "utc" })),
+    );
+
+    // 17 digits: Number() rounds 20240105090304005 to 20240105090304004
+    const encoded = codec.encode(date);
+    expect(Number.isSafeInteger(encoded)).toBe(false);
+
+    const result = codec.decode(encoded);
+    expect(PathReporter.report(result)).toStrictEqual([
+      `Input ${encoded} is beyond Number.MAX_SAFE_INTEGER, so its digits may have been rounded`,
+    ]);
+  });
+
+  test.each([NaN, Infinity, -Infinity])("rejects %s", (value) => {
+    const codec = fromNumber(hhmm);
+
+    expect(PathReporter.report(codec.decode(value))).toStrictEqual([
+      `Input ${value} is not a finite number`,
+    ]);
+  });
+
+  test.each(["903", null, undefined, {}])("rejects non-number %s", (value) => {
+    expect(isLeft(fromNumber(hhmm).decode(value))).toBe(true);
+  });
+
+  test("failures report the number passed in, not its string", () => {
+    const result = fromNumber(hhmm).decode(9999);
+
+    expect(isLeft(result) && result.left.map((e) => e.value)).toStrictEqual([
+      9999,
+    ]);
+  });
+
+  test("toNumber of a non-numeric output encodes NaN (documented)", () => {
+    expect(toNumber(dateTimeFromFormat()).encode(date)).toBeNaN();
   });
 });

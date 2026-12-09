@@ -84,15 +84,20 @@ Every codec's `is` accepts any valid luxon `DateTime`, including one created by 
 
 ## From and To Number
 
-There are two extra helper codecs for the cases when date has to be a number.
+Two helpers wrap a codec for dates stored as numbers, such as `20240723` for `yyyyMMdd`.
 
-### fromNumber
+### fromNumber(codec, nameOrOptions?)
 
-wraps the codec to validate the input as number and passes it through down to codec as a string for future parsing
+Decodes a number: the input must be a number, which is turned into a string and passed to `codec`. Encoding is `codec`'s.
 
-### toNumber
+- `name` - the codec's name (a string as the second argument also sets it)
+- `length` - the width of the format, such as `4` for `HHmm`. Shorter numbers are left-padded with zeros, so `903` decodes as `"0903"`.
 
-wraps the codec to represent encode results as a number
+`NaN`, `Infinity` and numbers beyond `Number.MAX_SAFE_INTEGER` are rejected: the last digits of such a number may already have been rounded.
+
+### toNumber(codec, name?)
+
+Encodes to a number: `Number(codec.encode(date))`. Decoding is `codec`'s, so wrap with `fromNumber` too to decode numbers.
 
 ```ts
 const codec = dateTimeFromFormat(
@@ -103,7 +108,18 @@ const codec = dateTimeFromFormat(
 const dateFromNumber = fromNumber(codec);
 const dateToNumber = toNumber(codec);
 const dateFromAndToNumber = toNumber(dateFromNumber);
+
+// leading zeros: 09:03 encodes as 903
+const time = toNumber(
+  fromNumber(dateTimeFromFormat({ format: "HHmm" }), { length: 4 }),
+);
 ```
+
+### Limits
+
+- The format must produce digits only; anything else encodes as `NaN`.
+- A number holds 15 digits exactly (16 below 9007199254740991). `yyyyMMddHHmmss` (14) fits; `yyyyMMddHHmmssSSS` (17) does not, and `fromNumber` rejects it rather than decode a date a millisecond off.
+- Leading zeros are lost in the number. Formats that can start with `0` (`HHmm`, `MMdd`, `ddMMyyyy`) need `fromNumber`'s `length`.
 
 License
 
