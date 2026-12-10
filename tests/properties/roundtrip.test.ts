@@ -2,7 +2,14 @@ import * as hegel from "@hegeldev/hegel";
 import type { TestCase } from "@hegeldev/hegel";
 import * as gs from "@hegeldev/hegel/generators";
 import { isLeft } from "fp-ts/Either";
-import { DateTime, FixedOffsetZone, Info, SystemZone, Zone } from "luxon";
+import {
+  DateTime,
+  DateTimeOptions,
+  FixedOffsetZone,
+  Info,
+  SystemZone,
+  Zone,
+} from "luxon";
 import { PathReporter } from "io-ts/PathReporter";
 import { describe, expect, test } from "vitest";
 import {
@@ -98,6 +105,27 @@ const zoneNameMacros = [
 ];
 /** Thai times end in "น.", which luxon doesn't parse. */
 const thaiTimeMacros = ["t", "T", "f", "ff"];
+
+const narrowSpace = "\u202f";
+
+/**
+ * Whether luxon's parser for `format` expects a narrow no-break space
+ * (U+202F) where `encoded` has none. luxon builds the parser of a localized
+ * macro from `Intl`'s formatToParts, and writes with `Intl`'s format in every
+ * zone but UTC and offsets that aren't whole hours. On Node 24, formatToParts
+ * writes U+202F in some dates where format writes a space: Russian `DD` is
+ * "1 янв. 1970 г.", with U+202F before "г." only in the parser.
+ */
+function lacksNarrowSpace(
+  encoded: string,
+  format: string,
+  options: DateTimeOptions,
+): boolean {
+  return DateTime.fromFormatExplain(encoded, format, options).tokens.some(
+    ({ literal, val }) =>
+      literal && val.includes(narrowSpace) && !encoded.includes(val),
+  );
+}
 
 /** A zone, or none (the default zone), with the locale options. */
 function drawInstantOptions(tc: TestCase) {
@@ -243,6 +271,10 @@ describe("every codec decodes what it encodes", () => {
             : {},
       );
       tc.assume(hasWholeMinuteOffset(at));
+      // HTTP writes the year in GMT, which can be a year after or before the
+      // zone's: 9999-12-31T15:00-09:00 writes as year 10000
+      const gmtYear = at.toUTC().year;
+      tc.assume(name !== "http" || (gmtYear >= 0 && gmtYear <= 9999));
       const codec = dateTimeFromFormat({ format, setZone: true });
 
       const once = codec.encode(at);
@@ -268,6 +300,10 @@ describe("every codec decodes what it encodes", () => {
     "ISODate, any year, any zone",
     property((tc) => {
       const at = drawAnyDateTime(tc);
+      // a date decodes at midnight, a wall-clock time luxon can misread next
+      // to a transition: in Pacific/Palau, which skipped 31 December 1844 to
+      // cross the date line, "1845-01-01" reads as 1845-01-02
+      tc.assume(luxonKeepsWallClock(at.startOf("day")));
       const codec = dateTimeFromFormat(
         { zone: at.zone },
         {
@@ -282,7 +318,9 @@ describe("every codec decodes what it encodes", () => {
   );
 
   test("custom formats in any locale and numbering system luxon reads back", () => {
-    const seen = reach<"round trip" | "Thai time" | "zone name">();
+    const seen = reach<
+      "round trip" | "Thai time" | "zone name" | "narrow space"
+    >();
     hegel.test((tc) => {
       const at = drawAnyDateTime(tc, fourDigitYears);
       tc.assume(luxonKeepsWallClock(at));
@@ -314,18 +352,23 @@ describe("every codec decodes what it encodes", () => {
         "numberingSystem",
       );
       const options = { locale, numberingSystem, outputCalendar: "gregory" };
-      const codec = dateTimeFromFormat({ format, zone: at.zone, ...options });
+      const decodeOptions = { zone: at.zone, ...options };
+      const codec = dateTimeFromFormat({ format, ...decodeOptions });
 
       const once = codec.encode(at.reconfigure(options));
       const decoded = codec.decode(once);
 
-      // two limits of luxon's, in the README: it doesn't parse the zone
-      // names these macros write, nor the "น." that ends a Thai time
+      // three limits of luxon's, in the README: it doesn't parse the zone
+      // names these macros write, nor the "น." that ends a Thai time, and on
+      // Node 24 it writes a space where its parser expects U+202F
       if (zoneNameMacros.includes(format)) {
         seen(tc, "zone name");
         expect(isLeft(decoded)).toBe(true);
       } else if (locale === "th" && thaiTimeMacros.includes(format)) {
         seen(tc, "Thai time");
+        expect(isLeft(decoded)).toBe(true);
+      } else if (lacksNarrowSpace(once, format, decodeOptions)) {
+        seen(tc, "narrow space");
         expect(isLeft(decoded)).toBe(true);
       } else {
         // a format without a time decodes to midnight, or to the start of
