@@ -12,27 +12,38 @@ import {
   ToSQLOptions,
 } from "luxon";
 import { describe, expect, test } from "vitest";
-import { dateTimeFromFormat, EncodeOptions } from "../../lib";
+import {
+  dateTimeFromFormat,
+  dateTimeFromMillis,
+  dateTimeFromSeconds,
+  EncodeOptions,
+  InstantDecodeOptions,
+} from "../../lib";
 import {
   drawAnyDateTime,
   drawCase,
   drawDecodeOptions,
+  drawInstantDecodeOptions,
   drawLosslessFormat,
   drawNearby,
   drawSettings,
   drawWritten,
   formatStrings,
+  invalidWeekSettings,
   fourDigitYears,
   locales,
   luxonResult,
+  maxMillis,
   numberingSystems,
   outcome,
   outputCalendars,
   reach,
+  rejectedZones,
   resetSettings,
   right,
   roundTripLocales,
   property,
+  unixTimes,
   unset,
   withSettings,
   zones,
@@ -51,9 +62,12 @@ function expectSameAsLuxon(
   result: Validation<DateTime<true>>,
   expected: DateTime | Error,
   source: string,
+  explain: (message: string) => string = (message) => message,
 ): Outcome {
   if (expected instanceof Error) {
-    expect(PathReporter.report(result)).toStrictEqual([expected.message]);
+    expect(PathReporter.report(result)).toStrictEqual([
+      explain(expected.message),
+    ]);
     return "luxon throws";
   }
 
@@ -63,7 +77,7 @@ function expectSameAsLuxon(
   }
 
   expect(PathReporter.report(result)).toStrictEqual([
-    expected.invalidExplanation ?? `Failed to decode from ${source}`,
+    explain(expected.invalidExplanation ?? `Failed to decode from ${source}`),
   ]);
   return "luxon rejects";
 }
@@ -167,6 +181,147 @@ describe("decode agrees with luxon on any input", () => {
     });
     seen.expect("luxon accepts", "luxon rejects", "luxon throws");
   });
+
+  test("RFC 2822", () => {
+    const seen = reach<Outcome>();
+    hegel.test((tc) => {
+      const options = drawDecodeOptions(tc);
+      const format = drawCase(tc, "RFC2822", "format");
+      const at = drawAnyDateTime(tc);
+      const input = drawInput(tc, at, () => at.toRFC2822());
+
+      const codec = dateTimeFromFormat({ ...options, format });
+
+      const [result, expected] = withSettings(drawSettings(tc), () => [
+        codec.decode(input),
+        luxonResult(() => DateTime.fromRFC2822(input, options)),
+      ]);
+
+      seen(tc, expectSameAsLuxon(result, expected, format));
+    });
+    seen.expect("luxon accepts", "luxon rejects", "luxon throws");
+  });
+
+  // luxon 3.7 explains an HTTP date it can't parse with its options where
+  // the input belongs; the codec names the input
+  test("HTTP, naming the input luxon doesn't", () => {
+    const seen = reach<Outcome | "luxon names its options">();
+    hegel.test((tc) => {
+      const options = drawDecodeOptions(tc);
+      const format = drawCase(tc, "HTTP", "format");
+      const at = drawAnyDateTime(tc);
+      const input = drawInput(tc, at, () => at.toHTTP());
+
+      const codec = dateTimeFromFormat({ ...options, format });
+
+      const [result, expected] = withSettings(drawSettings(tc), () => [
+        codec.decode(input),
+        luxonResult(() => DateTime.fromHTTP(input, options)),
+      ]);
+
+      const wrong = `the input "[object Object]" can't be parsed as HTTP`;
+      seen(
+        tc,
+        expectSameAsLuxon(result, expected, format, (message) => {
+          if (!message.endsWith(wrong)) {
+            return message;
+          }
+          seen(tc, "luxon names its options");
+          return `${message.slice(0, -wrong.length)}the input "${input}" can't be parsed as HTTP`;
+        }),
+      );
+    });
+    seen.expect(
+      "luxon accepts",
+      "luxon rejects",
+      "luxon throws",
+      "luxon names its options",
+    );
+  });
+
+  test.each([
+    [
+      "Millis",
+      dateTimeFromMillis,
+      1,
+      (n: number, options: InstantDecodeOptions) =>
+        DateTime.fromMillis(n, options),
+    ] as const,
+    [
+      "Seconds",
+      dateTimeFromSeconds,
+      1000,
+      (n: number, options: InstantDecodeOptions) =>
+        DateTime.fromSeconds(n, options),
+    ] as const,
+  ])(
+    "%s, to the millisecond, with the range and finite numbers checked first",
+    (source, unixCodec, unit, fromUnix) => {
+      type UnixOutcome = Outcome | "not finite" | "out of range";
+      const seen = reach<UnixOutcome>();
+      hegel.test((tc) => {
+        const options = drawInstantDecodeOptions(tc);
+        // what luxon's fromMillis rejects (a zone) and throws on (week
+        // settings), more often than the shared options draw them
+        if (tc.draw(gs.weightedBooleans(0.3), "rejected zone")) {
+          options.zone = tc.draw(rejectedZones, "zone, again");
+        }
+        if (tc.draw(gs.weightedBooleans(0.2), "invalid weekSettings, again")) {
+          options.weekSettings = invalidWeekSettings;
+        }
+        const input = tc.draw(unixTimes(unit), "input");
+        const codec = unixCodec(options);
+
+        // luxon keeps a fraction of a millisecond, and the codec rounds it:
+        // it agrees with luxon at the rounded number
+        const [result, expected, rounded] = withSettings(
+          drawSettings(tc),
+          () => [
+            codec.decode(input),
+            luxonResult(() => fromUnix(input, options)),
+            luxonResult(() =>
+              DateTime.fromMillis(Math.round(input * unit), options),
+            ),
+          ],
+        );
+
+        if (!Number.isFinite(input)) {
+          seen(tc, "not finite");
+          expect(PathReporter.report(result)).toStrictEqual([
+            `Input ${input} is not a finite number`,
+          ]);
+          return;
+        }
+
+        if (Math.abs(input) > maxMillis / unit) {
+          seen(tc, "out of range");
+          // luxon's fromMillis rejects it too, with no explanation; its
+          // fromSeconds doesn't check the range, and one second past the
+          // start is valid in a zone east of UTC, though no Date holds it
+          expect(rounded instanceof Error || !rounded.isValid).toBe(true);
+          expect(PathReporter.report(result)).toStrictEqual([
+            `Input ${input} is out of range: a DateTime holds at most ${maxMillis / unit} ${unit === 1 ? "milliseconds" : "seconds"} either side of 1970`,
+          ]);
+          return;
+        }
+
+        seen(tc, expectSameAsLuxon(result, rounded, source));
+        // and less than a millisecond from luxon's own
+        if (expected instanceof DateTime && expected.isValid) {
+          expect(
+            Math.abs(right(result).toMillis() - expected.toMillis()),
+          ).toBeLessThanOrEqual(0.5);
+        }
+      });
+      seen.expect(
+        "luxon accepts",
+        "luxon rejects",
+        "luxon throws",
+        "not finite",
+        "out of range",
+      );
+    },
+  );
 
   test("custom formats, in any locale, numbering system and calendar", () => {
     const seen = reach<Outcome>();
@@ -474,6 +629,52 @@ describe("encode writes what luxon's formatter writes, or throws what it throws"
       );
     }),
   );
+
+  test(
+    "RFC 2822",
+    property((tc) => {
+      const at = drawLocalized(tc);
+      const encode = encoder({ format: drawCase(tc, "RFC2822", "format") });
+
+      expectSameEncode(
+        outcome(() => encode(at)),
+        outcome(() => at.toRFC2822()),
+      );
+    }),
+  );
+
+  test(
+    "HTTP",
+    property((tc) => {
+      const at = drawLocalized(tc);
+      const encode = encoder({ format: drawCase(tc, "HTTP", "format") });
+
+      expectSameEncode(
+        outcome(() => encode(at)),
+        outcome(() => at.toHTTP()),
+      );
+    }),
+  );
+
+  test.each([
+    [
+      "Millis",
+      dateTimeFromMillis,
+      (at: DateTime<true>) => at.toMillis(),
+    ] as const,
+    [
+      "Seconds",
+      dateTimeFromSeconds,
+      (at: DateTime<true>) => at.toSeconds(),
+    ] as const,
+  ])("%s", (_, unixCodec, toUnix) => {
+    property((tc) => {
+      const at = drawLocalized(tc);
+      const { encode } = unixCodec(drawInstantDecodeOptions(tc));
+
+      expect(encode(at)).toBe(toUnix(at));
+    })();
+  });
 
   test(
     "custom formats, with any locale options",

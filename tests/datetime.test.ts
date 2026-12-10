@@ -109,6 +109,36 @@ describe("dateTimeFromFormat", () => {
       },
     );
 
+    test.each(["RFC2822", "rfc2822"])(
+      "format %s parses RFC 2822, to the second",
+      (format) => {
+        const codec = dateTimeFromFormat({ format, setZone: true });
+        const decoded = right(codec.decode("Fri, 05 Jan 2024 09:03:04 +0530"));
+
+        expect(decoded.toISO()).toBe("2024-01-05T09:03:04.000+05:30");
+        expect(codec.encode(decoded)).toBe("Fri, 05 Jan 2024 09:03:04 +0530");
+        expect(codec.name).toBe(`DateTime from ${format} to ${format}`);
+      },
+    );
+
+    test.each(["HTTP", "http"])(
+      "format %s parses HTTP dates, in GMT and to the second",
+      (format) => {
+        const codec = dateTimeFromFormat({ format, setZone: true });
+        const decoded = right(codec.decode("Fri, 05 Jan 2024 03:33:04 GMT"));
+
+        expect(decoded.toISO()).toBe("2024-01-05T03:33:04.000Z");
+        expect(codec.encode(instant)).toBe("Fri, 05 Jan 2024 03:33:04 GMT");
+        // the obsolete RFC 850 and asctime forms an HTTP server must accept
+        expect(
+          right(codec.decode("Friday, 05-Jan-24 03:33:04 GMT")).equals(decoded),
+        ).toBe(true);
+        expect(right(codec.decode("Fri Jan  5 03:33:04 2024")).toMillis()).toBe(
+          decoded.toMillis(),
+        );
+      },
+    );
+
     test.each(["SQL", "sql", "Sql"])("format %s parses SQL", (format) => {
       const codec = dateTimeFromFormat({ format, setZone: true });
 
@@ -137,6 +167,11 @@ describe("dateTimeFromFormat", () => {
       ],
       [{ format: "ISODate" }, "2024-01-05"],
       [{ format: "isodate" }, "2024-01-05"],
+      [{ format: "RFC2822" }, "Fri, 05 Jan 2024 09:03:04 +0530"],
+      [{ format: "rfc2822" }, "Fri, 05 Jan 2024 09:03:04 +0530"],
+      [{ format: "HTTP" }, "Fri, 05 Jan 2024 03:33:04 GMT"],
+      [{ format: "http" }, "Fri, 05 Jan 2024 03:33:04 GMT"],
+      [{ format: "iso" }, iso],
       [{ format: "ISO", suppressMilliseconds: true }, iso],
       [{ format: "ISO", includeOffset: false }, "2024-01-05T09:03:04.005"],
       [{ format: "yyyyMMdd" }, "20240105"],
@@ -184,6 +219,16 @@ describe("dateTimeFromFormat", () => {
       expect(PathReporter.report(codec.decode("2024-13-05"))).toStrictEqual([
         `you specified 13 (of type number) as a month, which is invalid`,
       ]);
+    });
+
+    test.each([
+      ["RFC2822", `the input "nope" can't be parsed as RFC 2822`],
+      // luxon 3.7 explains this one with its options in place of the input
+      ["HTTP", `the input "nope" can't be parsed as HTTP`],
+    ])("an unparsable %s string names the input", (format, message) => {
+      expect(
+        PathReporter.report(dateTimeFromFormat({ format }).decode("nope")),
+      ).toStrictEqual([message]);
     });
 
     test("an unknown zone fails with luxon's explanation", () => {

@@ -17,6 +17,7 @@ import {
   Zone,
 } from "luxon";
 import { runInNewContext } from "node:vm";
+import type { InstantDecodeOptions } from "../../lib";
 
 /**
  * Shared generators and helpers for the property tests.
@@ -224,10 +225,24 @@ export function luxonKeepsWallClock(dateTime: DateTime<true>): boolean {
 
 // --- zones, locales, numbering systems and calendars -----------------------
 
+/** Zone names luxon rejects. */
+export const rejectedZones = gs.sampledFrom([
+  "",
+  "Mars/Olympus",
+  "America/New York",
+  "utc+5:30x",
+]);
+
+/**
+ * Zone names that look wrong but that luxon accepts: a 25-hour offset, and an
+ * ISO offset, which `Intl` reads as a zone where it supports offset zones.
+ */
+const oddZones = gs.sampledFrom(["UTC+25", "+05:30"]);
+
 /**
  * Zones a caller can pass: IANA names and `Zone` instances, the names luxon
- * gives UTC, fixed offsets (`UTC+5:30`), the system zone, and names luxon
- * rejects.
+ * gives UTC, fixed offsets (`UTC+5:30`), the system zone, names luxon
+ * rejects, and names that look wrong but that luxon accepts.
  */
 export const zones: gs.PrintableGenerator<string | Zone> = gs.oneOf<
   string | Zone
@@ -239,14 +254,8 @@ export const zones: gs.PrintableGenerator<string | Zone> = gs.oneOf<
   offsetMinutes.map((minutes) => FixedOffsetZone.instance(minutes)),
   gs.temporal.zones().map((name) => IANAZone.create(name)),
   gs.just(SystemZone.instance),
-  gs.sampledFrom([
-    "",
-    "Mars/Olympus",
-    "America/New York",
-    "UTC+25",
-    "+05:30",
-    "utc+5:30x",
-  ]),
+  rejectedZones,
+  oddZones,
 );
 
 const knownLocales = [
@@ -324,7 +333,7 @@ const weekSettings: gs.PrintableGenerator<WeekSettings> = gs
   .map((settings) => settings as WeekSettings);
 
 /** Week settings luxon refuses: every parse with them throws. */
-const invalidWeekSettings = {
+export const invalidWeekSettings = {
   firstDay: 0,
   minimalDays: 9,
   weekend: [8],
@@ -397,10 +406,55 @@ export function drawDecodeOptions(tc: TestCase): DateTimeOptions {
   return options;
 }
 
+/**
+ * Decode options for an instant (a `Date` or a Unix time): the same wide
+ * options, without `setZone`, which an instant has no offset for.
+ */
+export function drawInstantDecodeOptions(tc: TestCase): InstantDecodeOptions {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { setZone, ...options } = drawDecodeOptions(tc);
+  return options;
+}
+
+// --- Unix times -------------------------------------------------------------
+
+/** The most milliseconds from 1970 a `Date`, and a `DateTime`, holds. */
+export const maxMillis = 8.64e15;
+
+/**
+ * Unix times in units of `unit` milliseconds (1 for milliseconds, 1000 for
+ * seconds), as callers send them: what `toMillis` or `toSeconds` writes, any
+ * number in range with any fraction, half a millisecond (which rounding
+ * decides), the ends of the range, -0, and numbers past the range or not
+ * finite at all.
+ */
+export function unixTimes(unit: 1 | 1000): gs.PrintableGenerator<number> {
+  const max = maxMillis / unit;
+  const millis = gs.integers({ minValue: -maxMillis, maxValue: maxMillis });
+  return gs.oneOf(
+    millis.map((ms) => ms / unit),
+    gs.floats({ minValue: -max, maxValue: max }),
+    gs
+      .integers({ minValue: -(2 ** 52), maxValue: 2 ** 52 })
+      .map((ms) => (ms + 0.5) / unit),
+    gs.sampledFrom([0, -0, max, -max, max + 1, -max - 1, 2 ** 53, -(2 ** 53)]),
+    gs.sampledFrom([NaN, Infinity, -Infinity]),
+    gs.floats(),
+  );
+}
+
 // --- formats ----------------------------------------------------------------
 
-/** The names a codec reads as ISO, SQL or ISODate rather than as tokens. */
-export const formatNames = ["ISO", "SQL", "Basic", "Extended", "ISODate"];
+/** The names a codec reads with one of luxon's parsers rather than as tokens. */
+export const formatNames = [
+  "ISO",
+  "SQL",
+  "Basic",
+  "Extended",
+  "ISODate",
+  "RFC2822",
+  "HTTP",
+];
 
 export function isFormatName(format: string): boolean {
   return formatNames.some(
@@ -759,6 +813,7 @@ export function drawWritten(tc: TestCase, at: DateTime<true>): string {
     () => at.toHTTP(),
     () => at.toFormat("yyyyMMdd"),
     () => String(at.toMillis()),
+    () => String(at.toSeconds()),
   ]
     .map(outcome)
     .filter((s): s is string => typeof s === "string");

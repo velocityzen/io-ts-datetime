@@ -1,3 +1,11 @@
+/**
+ * Codecs between luxon's `DateTime` and the strings, `Date`s and numbers it
+ * is stored as. Each codec decodes with one of luxon's parsers and encodes
+ * with one of its formatters; a failure carries luxon's explanation, and no
+ * input makes `decode` throw.
+ *
+ * @since 1.0.0
+ */
 import { Type, success, failure, Context, Validation } from "io-ts";
 
 import {
@@ -11,50 +19,186 @@ import {
   ToISOTimeOptions,
 } from "luxon";
 
+// -------------------------------------------------------------------------------------
+// models
+// -------------------------------------------------------------------------------------
+
+/**
+ * A codec between a valid `DateTime` and a string.
+ *
+ * @category models
+ * @since 1.3.0
+ */
+export type DateTimeCodec = Type<DateTime<true>, string>;
+
+/**
+ * A codec between a valid `DateTime` and a number: a Unix time.
+ *
+ * @category models
+ * @since 2.0.0
+ */
+export type DateTimeNumberCodec = Type<DateTime<true>, number>;
+
+// -------------------------------------------------------------------------------------
+// options
+// -------------------------------------------------------------------------------------
+
 /**
  * Options for decoding a string: the format, and the options luxon's parsers
- * take (`zone`, `setZone`, `locale`, `outputCalendar`, `numberingSystem`).
+ * take (`zone`, `setZone`, `locale`, `outputCalendar`, `numberingSystem`,
+ * `weekSettings`).
+ *
+ * @category options
+ * @since 1.0.0
  */
 export interface DecodeOptions extends DateTimeOptions {
   /**
-   * "ISO" (the default), "SQL", or a luxon format string such as "yyyyMMdd".
-   * "Basic", "Extended" and "ISODate" decode as "ISO", which reads them all.
-   * The names are matched case-insensitively.
+   * `"ISO"` (the default), `"SQL"`, `"RFC2822"`, `"HTTP"`, or a luxon format
+   * string such as `"yyyyMMdd"`. `"Basic"`, `"Extended"` and `"ISODate"`
+   * decode as `"ISO"`, which reads them all. The names are matched
+   * case-insensitively.
    */
   format?: string;
 }
 
-export type DateTimeCodec = Type<DateTime<true>, string>;
+/**
+ * Options for decoding an instant, a `Date` or a Unix time: the zone the
+ * `DateTime` is in (the default zone if left out), and its locale, numbering
+ * system, output calendar and week settings.
+ *
+ * @category options
+ * @since 2.0.0
+ */
+export type InstantDecodeOptions = Omit<DateTimeOptions, "setZone">;
 
-/** The ISO encode formats; "ISO" is "Extended". */
-export type ISOFormat = "ISO" | "Basic" | "basic" | "Extended" | "extended";
+/**
+ * The ISO format names, in either case. `"ISO"` is `"Extended"`
+ * (`2024-01-05T09:03:04.005+05:30`); `"Basic"` has no separators
+ * (`20240105T090304.005+05:30`; luxon keeps the colon in the offset).
+ *
+ * @category options
+ * @since 2.0.0
+ */
+export type ISOFormat =
+  "ISO" | "iso" | "Basic" | "basic" | "Extended" | "extended";
 
-/** Encode with `DateTime#toISO` and its options. */
+/**
+ * Encode ISO with `DateTime#toISO` and its options, such as
+ * `suppressMilliseconds` and `includeOffset`.
+ *
+ * @category options
+ * @since 2.0.0
+ */
 export interface ISOEncodeOptions extends Omit<ToISOTimeOptions, "format"> {
   format: ISOFormat;
 }
 
-/** Encode with `DateTime#toSQL` and its options. */
+/**
+ * Encode the date only, with `DateTime#toISODate`: `2024-01-05`.
+ *
+ * @category options
+ * @since 2.0.0
+ */
+export interface ISODateEncodeOptions {
+  format: "ISODate" | "isodate";
+}
+
+/**
+ * The name `ISODateEncodeOptions` had before 2.0.0.
+ *
+ * @category options
+ * @since 1.0.0
+ * @deprecated Use `ISODateEncodeOptions`, the same type. This alias will be
+ * removed in 3.0.0.
+ */
+export type ISODateEncoderOptions = ISODateEncodeOptions;
+
+/**
+ * Encode SQL with `DateTime#toSQL` and its options, such as `includeOffset`:
+ * `2024-01-05 09:03:04.005 +05:30`.
+ *
+ * @category options
+ * @since 2.0.0
+ */
 export interface SQLEncodeOptions extends ToSQLOptions {
   format: "SQL" | "sql";
 }
 
-/** Encode with `DateTime#toFormat`, a luxon format string and locale options. */
+/**
+ * Encode RFC 2822, as email headers have it, with `DateTime#toRFC2822`:
+ * `Fri, 05 Jan 2024 09:03:04 +0530`. It has no milliseconds.
+ *
+ * @category options
+ * @since 2.0.0
+ */
+export interface RFC2822EncodeOptions {
+  format: "RFC2822" | "rfc2822";
+}
+
+/**
+ * Encode an HTTP date, as headers such as `Last-Modified` have it, with
+ * `DateTime#toHTTP`: `Fri, 05 Jan 2024 03:33:04 GMT`. It is always in GMT and
+ * has no milliseconds.
+ *
+ * @category options
+ * @since 2.0.0
+ */
+export interface HTTPEncodeOptions {
+  format: "HTTP" | "http";
+}
+
+/**
+ * Encode with `DateTime#toFormat`: a luxon format string, and the locale,
+ * numbering system and output calendar to write it in.
+ *
+ * @category options
+ * @since 1.0.0
+ */
 export interface FormatEncodeOptions extends LocaleOptions {
   format: string;
 }
 
-/** Encode with `DateTime#toISODate`: the date only, such as "2024-01-05". */
-export interface ISODateEncoderOptions {
-  format: "ISODate";
-}
-
+/**
+ * How a codec encodes: a format name and its options, or a luxon format
+ * string.
+ *
+ * @category options
+ * @since 2.0.0
+ */
 export type EncodeOptions =
-  | ISODateEncoderOptions
   | ISOEncodeOptions
+  | ISODateEncodeOptions
   | SQLEncodeOptions
+  | RFC2822EncodeOptions
+  | HTTPEncodeOptions
   | FormatEncodeOptions;
 
+// -------------------------------------------------------------------------------------
+// codecs
+// -------------------------------------------------------------------------------------
+
+/**
+ * A codec between a `DateTime` and a string. It decodes with
+ * `decodeOptions.format`, ISO by default, and encodes with
+ * `encodeOptions.format`, the decode format by default.
+ *
+ * @example
+ * import { isRight } from "fp-ts/lib/Either.js";
+ * import { dateTimeFromFormat } from "io-ts-datetime";
+ *
+ * const codec = dateTimeFromFormat(
+ *   { format: "dd.MM.yyyy HH:mm", zone: "Europe/Berlin" },
+ *   { format: "ISO", suppressMilliseconds: true },
+ * );
+ *
+ * const decoded = codec.decode("05.01.2024 09:03");
+ * assert.ok(isRight(decoded));
+ * assert.strictEqual(codec.encode(decoded.right), "2024-01-05T09:03:00+01:00");
+ * assert.strictEqual(codec.name, "DateTime from dd.MM.yyyy HH:mm to ISO");
+ *
+ * @category codecs
+ * @since 1.0.0
+ */
 export function dateTimeFromFormat(
   decodeOptions?: DecodeOptions,
   encodeOptions?: EncodeOptions,
@@ -79,8 +223,29 @@ export function dateTimeFromFormat(
   );
 }
 
+/**
+ * A codec between a `DateTime` and a `Date`, which it encodes to a string:
+ * ISO by default. A `Date` from another realm (a `vm` context, an iframe,
+ * jsdom) is accepted too.
+ *
+ * @example
+ * import { isRight } from "fp-ts/lib/Either.js";
+ * import { dateTimeFromDate } from "io-ts-datetime";
+ *
+ * const codec = dateTimeFromDate({ zone: "Asia/Kolkata" }, { format: "SQL" });
+ *
+ * const decoded = codec.decode(new Date("2024-01-05T03:33:04.005Z"));
+ * assert.ok(isRight(decoded));
+ * assert.strictEqual(
+ *   codec.encode(decoded.right),
+ *   "2024-01-05 09:03:04.005 +05:30",
+ * );
+ *
+ * @category codecs
+ * @since 1.2.0
+ */
 export function dateTimeFromDate(
-  decodeOptions?: Pick<DateTimeOptions, "zone">,
+  decodeOptions?: InstantDecodeOptions,
   encodeOptions?: EncodeOptions,
 ): DateTimeCodec {
   // encode
@@ -98,6 +263,112 @@ export function dateTimeFromDate(
       isDate(u)
         ? decode(u, u, c)
         : failure(u, c, "Input is not an instance of Date"),
+    encode,
+  );
+}
+
+/**
+ * A codec between a `DateTime` and a Unix time in milliseconds, as
+ * `Date#getTime` and `DateTime#toMillis` give it. A fraction of a millisecond
+ * is rounded.
+ *
+ * @example
+ * import { isRight } from "fp-ts/lib/Either.js";
+ * import { dateTimeFromMillis } from "io-ts-datetime";
+ *
+ * const codec = dateTimeFromMillis({ zone: "utc" });
+ *
+ * const decoded = codec.decode(1704425584005);
+ * assert.ok(isRight(decoded));
+ * assert.strictEqual(decoded.right.toISO(), "2024-01-05T03:33:04.005Z");
+ * assert.strictEqual(codec.encode(decoded.right), 1704425584005);
+ *
+ * @category codecs
+ * @since 2.0.0
+ */
+export function dateTimeFromMillis(
+  decodeOptions?: InstantDecodeOptions,
+): DateTimeNumberCodec {
+  return unixTime("Millis", "milliseconds", 1, decodeOptions, (date) =>
+    date.toMillis(),
+  );
+}
+
+/**
+ * A codec between a `DateTime` and a Unix time in seconds, as JWTs and many
+ * APIs have it. It decodes a fraction of a second to the millisecond, and
+ * encodes the milliseconds as a fraction, as `DateTime#toSeconds` does.
+ *
+ * @example
+ * import { isRight } from "fp-ts/lib/Either.js";
+ * import { dateTimeFromSeconds } from "io-ts-datetime";
+ *
+ * const codec = dateTimeFromSeconds({ zone: "utc" });
+ *
+ * const decoded = codec.decode(1704425584.005);
+ * assert.ok(isRight(decoded));
+ * assert.strictEqual(decoded.right.toISO(), "2024-01-05T03:33:04.005Z");
+ * assert.strictEqual(codec.encode(decoded.right), 1704425584.005);
+ *
+ * @category codecs
+ * @since 2.0.0
+ */
+export function dateTimeFromSeconds(
+  decodeOptions?: InstantDecodeOptions,
+): DateTimeNumberCodec {
+  return unixTime("Seconds", "seconds", 1000, decodeOptions, (date) =>
+    date.toSeconds(),
+  );
+}
+
+// -------------------------------------------------------------------------------------
+// internal
+// -------------------------------------------------------------------------------------
+
+/** The most milliseconds from 1970 a `Date`, and so a `DateTime`, can hold. */
+const maxMillis = 8.64e15;
+
+/**
+ * A codec of a Unix time in `unit` (milliseconds per unit). The number is
+ * rounded to the millisecond first: luxon would keep the fraction, and
+ * `fromSeconds(toSeconds())` would then miss by a fraction of a millisecond.
+ */
+function unixTime(
+  name: string,
+  unitName: string,
+  unit: number,
+  decodeOptions: InstantDecodeOptions | undefined,
+  encode: (date: DateTime<true>) => number,
+): DateTimeNumberCodec {
+  const decode = parseWith(
+    (millis: number) => DateTime.fromMillis(millis, decodeOptions),
+    name,
+  );
+  const max = maxMillis / unit;
+
+  return new Type(
+    `DateTime from ${name} to ${name}`,
+    isValidDateTime,
+    (u, c) => {
+      if (typeof u !== "number") {
+        return failure(u, c);
+      }
+
+      if (!Number.isFinite(u)) {
+        return failure(u, c, `Input ${u} is not a finite number`);
+      }
+
+      if (Math.abs(u) > max) {
+        return failure(
+          u,
+          c,
+          `Input ${u} is out of range: a DateTime holds at most ${max} ${unitName} either side of 1970`,
+        );
+      }
+
+      // + 0 turns a -0 from rounding into 0
+      return decode(Math.round(u * unit) + 0, u, c);
+    },
     encode,
   );
 }
@@ -179,9 +450,42 @@ function getDecode(
     case "sql":
       return (s) => DateTime.fromSQL(s, decodeOptions);
 
+    case "rfc2822":
+      return (s) => DateTime.fromRFC2822(s, decodeOptions);
+
+    case "http":
+      return (s) => httpParsed(s, decodeOptions);
+
     default:
       return formatParser(format, decodeOptions);
   }
+}
+
+/**
+ * `DateTime.fromHTTP`, explained as luxon's other parsers explain. luxon 3.7
+ * puts its options where the input belongs (`the input "[object Object]"
+ * can't be parsed as HTTP`), in the invalid DateTime and in what it throws
+ * with `Settings.throwOnInvalid`; this names the input.
+ */
+function httpParsed(
+  input: string,
+  options?: DecodeOptions,
+): DateTimeMaybeValid {
+  const wrong = `the input "[object Object]" can't be parsed as HTTP`;
+  const right = `the input "${input}" can't be parsed as HTTP`;
+
+  let date: DateTimeMaybeValid;
+  try {
+    date = DateTime.fromHTTP(input, options);
+  } catch (error) {
+    throw error instanceof Error && error.message.endsWith(wrong)
+      ? new Error(error.message.slice(0, -wrong.length) + right)
+      : error;
+  }
+
+  return date.invalidExplanation === wrong
+    ? DateTime.invalid("unparsable", right)
+    : date;
 }
 
 /**
@@ -270,6 +574,12 @@ function getEncode(
 
     case "sql":
       return sqlEncoder(encodeOptions as SQLEncodeOptions | undefined);
+
+    case "rfc2822":
+      return (date) => date.toRFC2822();
+
+    case "http":
+      return (date) => date.toHTTP();
 
     default:
       return (date) =>
