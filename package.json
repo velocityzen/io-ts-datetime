@@ -46,7 +46,8 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "bench": "npm run build && node scripts/bench.mjs",
-    "bench:scaling": "npm run build && node scripts/bench-scaling.mjs"
+    "bench:scaling": "npm run build && node scripts/bench-scaling.mjs",
+    "bench:memory": "npm run build && node --expose-gc --no-opt --no-maglev scripts/bench-memory.mjs"
   },
   "repository": {
     "type": "git",
@@ -83,7 +84,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.16.0",
     "fp-ts": "^2.16.11",
-    "fp-ts-docs": "^1.0.0",
+    "fp-ts-docs": "^1.2.1",
     "io-ts": "^2.2.22",
     "luxon": "^3.7.2",
     "npm-run-all2": "^9.1.0",

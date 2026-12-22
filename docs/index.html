@@ -166,7 +166,7 @@ codec<span class="tok-punctuation">.</span><span class="tok-function">decode</sp
 <li><strong>Writing the name of the system zone</strong> costs about 25 µs each time (<code>includeZone</code>, <code>extendedZone</code>, the <code>z</code> token): luxon asks <code>Intl</code> for the name on every call. A default decode returns DateTimes in the system zone, so decode with <code>zone</code>, or set luxon&#39;s <code>Settings.defaultZone</code> to an IANA name, if you encode zone names.</li>
 <li><strong>Month and weekday names in a locale other than English</strong> go through <code>Intl</code>: about 1 µs more per encode.</li>
 </ul>
-<p><code>npm run bench</code> times decode, encode and <code>is</code>; <code>npm run bench:scaling</code> checks that decode time doesn&#39;t grow faster than the input.</p>
+<p><code>npm run bench</code> times decode, encode and <code>is</code>; <code>npm run bench:scaling</code> checks that decode time doesn&#39;t grow faster than the input; <code>npm run bench:memory</code> checks that a call leaves nothing on the heap.</p>
 <h2 id="from-and-to-number">From and To Number</h2>
 <p>Two helpers wrap a codec for dates stored as numbers, such as <code>20240723</code> for <code>yyyyMMdd</code>. For Unix times, use <code>dateTimeFromMillis</code> and <code>dateTimeFromSeconds</code>.</p>
 <h3 id="fromnumbercodec-nameoroptions">fromNumber(codec, nameOrOptions?)</h3>

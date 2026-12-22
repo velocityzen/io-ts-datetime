@@ -172,7 +172,7 @@ The rest of the cost is luxon's. On Node 26, a decode of ISO, SQL or a custom fo
 - **Writing the name of the system zone** costs about 25 µs each time (`includeZone`, `extendedZone`, the `z` token): luxon asks `Intl` for the name on every call. A default decode returns DateTimes in the system zone, so decode with `zone`, or set luxon's `Settings.defaultZone` to an IANA name, if you encode zone names.
 - **Month and weekday names in a locale other than English** go through `Intl`: about 1 µs more per encode.
 
-`npm run bench` times decode, encode and `is`; `npm run bench:scaling` checks that decode time doesn't grow faster than the input.
+`npm run bench` times decode, encode and `is`; `npm run bench:scaling` checks that decode time doesn't grow faster than the input; `npm run bench:memory` checks that a call leaves nothing on the heap.
 
 ## From and To Number
 
